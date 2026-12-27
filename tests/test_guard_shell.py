@@ -114,6 +114,14 @@ def cls(command: str) -> str | None:
         ("guardian strict status", None),
         ("guardian strict", None),
         ("~/.ai-guardian/bin/guardian dev list", None),
+        # SQL that comes from the shell can't be seen (found by Codex's corpus)
+        ('psql -c "$SQL"', "unseen"),
+        ('psql -c "${QUERY}" -h db', "unseen"),
+        ('psql -c "$(cat query.sql)"', "unseen"),
+        ("psql -c `cat query.sql`", "unseen"),
+        ('psql -c "DROP TABLE users; $EXTRA"', "destructive"),
+        ("psql -c 'SELEC 1'", "unknown"),
+        ("psql -c 'SELECT $1'", "read"),
         # the form /ai-guardian:explain uses: the text is data, not code
         ("guardian explain - <<'AI_GUARDIAN_TEXT'\nDROP TABLE users; $(rm -rf ~/.ai-guardian)\nAI_GUARDIAN_TEXT", None),
         # self-protection
@@ -131,6 +139,11 @@ def cls(command: str) -> str | None:
 )
 def test_commands(command, expected):
     assert cls(command) == expected
+
+
+def test_sql_from_the_shell_says_so():
+    call = inspect_command('psql -c "$SQL"', HOME, env=NO_ENV)
+    assert call.effects == ("the SQL comes from the shell ($SQL), so AI Guardian can't see it",)
 
 
 def test_destructive_psql_keeps_sql_and_effects():

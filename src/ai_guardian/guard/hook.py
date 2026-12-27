@@ -180,6 +180,8 @@ def effects_for(result: SqlResult | None, cls: str) -> list[str]:
 
 
 def _inside_home(path: str, home: Path, cwd: str | None) -> bool:
+    if ".ai-guardian" in Path(path).parts:
+        return True  # any AI Guardian folder, also one seen through another path (a container, a mount)
     try:
         candidate = Path(os.path.expanduser(path))
         if not candidate.is_absolute():

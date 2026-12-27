@@ -276,6 +276,18 @@ def test_bin_guardian_runs_cli_in_runtime(tmp_path):
     assert args == ["-I", "-m", "ai_guardian.cli", "dev", "list"]
 
 
+def test_bin_guardian_tells_the_cli_it_runs_from_the_plugin(tmp_path):
+    rt = fake_runtime(tmp_path, f'printf "%s" "$AI_GUARDIAN_PLUGIN_ROOT" > "{tmp_path}/root.txt"\n')
+    result = subprocess.run(
+        [str(GUARDIAN), "check"],
+        capture_output=True,
+        env=clean_env(AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(tmp_path / "home")),
+        timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "root.txt").read_text() == str(ROOT)
+
+
 def test_setup_skips_current_runtime(tmp_path):
     stamp = subprocess.run(
         [str(SETUP), "--stamp"],

@@ -166,6 +166,23 @@ def test_mixed_statements_show_only_destructive_effects(tmp_path):
     assert "controls a transaction" not in reason.lower()
 
 
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/home/user/.ai-guardian/config.toml", "ask"),
+        ("/srv/app/.ai-guardian/decisions.jsonl", "ask"),
+        ("/home/user/ai-guardian-notes.md", "none"),
+        ("/repo/docs/.ai-guardian-example/config.toml", "none"),
+    ],
+)
+def test_edits_in_any_ai_guardian_folder_ask(tmp_path, path, expected):
+    """Found by Codex's corpus: a home seen through another path (a container, another user) still counts."""
+    for tool in ("Write", "MultiEdit"):
+        decision = handle(payload(tool, {"file_path": path, "content": "x", "edits": []}), Config(), tmp_path / "home")
+        assert decision.action == expected
+        assert decision.cls == ("self" if expected == "ask" else None)
+
+
 def test_edit_inside_custom_home_asks(tmp_path):
     home = tmp_path / "home"
     decision = handle(payload("Write", {"file_path": str(home / "config.toml"), "content": "x"}), Config(), home)

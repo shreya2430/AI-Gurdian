@@ -30,4 +30,6 @@ if [ ! -x "$runtime/bin/python" ] || { [ -n "$want" ] && [ "$have" != "$want" ];
         exit 1
     fi
 fi
+AI_GUARDIAN_PLUGIN_ROOT=$root
+export AI_GUARDIAN_PLUGIN_ROOT
 exec "$runtime/bin/python" -I -m ai_guardian.cli "$@"

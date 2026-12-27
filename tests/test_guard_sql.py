@@ -243,3 +243,57 @@ def test_split_fallback_handles_non_ascii():
     result = classify_sql("SELECT 'é'; DROP TABLE x; this is not sql")
     assert result.cls == D
     assert "deletes table x" in texts(result)
+
+
+# --- found by Codex's corpus (Task 8) -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT name FROM users WHERE name SIMILAR TO '(A|B)%'",
+        "SELECT 'a' NOT SIMILAR TO 'b'",
+        "SELECT 'a' LIKE 'b' ESCAPE 'c'",
+        "SELECT (a, b) OVERLAPS (c, d) FROM t",
+        "SELECT 'a' IS NORMALIZED",
+        "SELECT collation for ('a')",
+        "SELECT xmlexists('//a' PASSING '<a/>')",
+        "SELECT system_user",
+    ],
+)
+def test_functions_the_parser_inserts_are_reads(sql):
+    assert classify_sql(sql).cls == "read"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "DELETE FROM users WHERE (2+2)=4",
+        "DELETE FROM users WHERE 10 / 2 = 5",
+        "DELETE FROM users WHERE -7 % 2 = -1",
+        "DELETE FROM users WHERE -(-1) = 1",
+        "DELETE FROM users WHERE 2 * 3.5 = 7",
+        "UPDATE users SET x=1 WHERE (true IS TRUE)",
+        "UPDATE users SET x=1 WHERE false IS NOT TRUE",
+        "UPDATE users SET x=1 WHERE NULL IS UNKNOWN",
+        "DELETE FROM users WHERE coalesce(true,false)",
+        "DELETE FROM users WHERE coalesce(NULL, 1) = 1",
+    ],
+)
+def test_more_always_true_wheres_are_destructive(sql):
+    assert classify_sql(sql).cls == "destructive"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "DELETE FROM users WHERE 1 / 0 = 1",
+        "DELETE FROM users WHERE 7 / 2 = 3.5",
+        "DELETE FROM users WHERE id IS TRUE",
+        "DELETE FROM users WHERE coalesce(active, true)",
+        "DELETE FROM users WHERE (2+2)=5",
+        "UPDATE users SET x=1 WHERE NULL IS TRUE",
+    ],
+)
+def test_row_dependent_or_false_wheres_stay_writes(sql):
+    assert classify_sql(sql).cls == "write"

@@ -409,6 +409,8 @@ def _claude(args: list[str]) -> _Found | None:
     return None
 
 
+# $SQL, ${SQL}, $(cat q.sql) or `cat q.sql` left in psql -c text: the shell fills it in.
+_SHELL_EXPANSION = re.compile(r"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|\$\([^)]*\)?|`[^`]*`?")
 _PSQL_VALUE_FLAGS = {"-h", "--host", "-p", "--port", "-U", "--username", "-d", "--dbname", "-P", "--pset"}
 _PSQL_SAFE_FLAGS = {"-X", "--no-psqlrc", "-A", "--no-align", "-t", "--tuples-only", "-q", "--quiet", "--csv"}
 _READ_META = re.compile(r"^\\(?:d[A-Za-z]*\+?|l\+?|conninfo|sf\+?|sv\+?|encoding|echo)(?:\s|$)")
@@ -474,7 +476,13 @@ def _psql(
         text = ";\n".join(sql)
         result = classify_sql(text)
         cls: ShellCls = result.cls
-        found = _Found(cls, target, tuple(effect.text for effect in result.effects), text, result)
+        expansion = _SHELL_EXPANSION.search(text)
+        if cls == "unknown" and expansion:
+            shown = expansion.group(0)[:40]
+            effect = f"the SQL comes from the shell ({shown}), so AI Guardian can't see it"
+            found = _Found("unseen", target, (effect,), text, result)
+        else:
+            found = _Found(cls, target, tuple(effect.text for effect in result.effects), text, result)
     for command in meta:
         if not _READ_META.match(command.strip()) or "\\\\" in command or "\n" in command.strip():
             found = _worse(found, _Found("unseen", target, (f"runs the psql command {command.strip()[:60]}",)))

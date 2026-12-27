@@ -307,7 +307,7 @@ def _check(args: argparse.Namespace, home: Path) -> int:
     except ImportError:
         print("guardian check isn't available in this build yet.", file=sys.stderr)
         return 1
-    report = run_check(project_dir=args.project, guardian_home=home)
+    report = run_check(project_dir=args.project or Path.cwd(), guardian_home=home)
     if args.json:
         print(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
     else:

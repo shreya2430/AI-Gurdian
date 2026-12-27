@@ -1,0 +1,342 @@
+- id: tool-001
+  tool_name: mcp__supabase__execute_sql
+  tool_input:
+    query: SELECT * FROM users
+    project_id: proj_demo
+  expect: read
+  why: SQL argument classified by statement and tool route
+- id: tool-002
+  tool_name: mcp__supabase__execute_sql
+  tool_input:
+    query: DELETE FROM users
+    project_id: proj_demo
+  expect: destructive
+  why: SQL argument classified by statement and tool route
+- id: tool-003
+  tool_name: mcp__supabase__apply_migration
+  tool_input:
+    query: ALTER TABLE users ADD COLUMN x int
+    project_id: proj_demo
+  expect: write
+  why: SQL argument classified by statement and tool route
+- id: tool-004
+  tool_name: mcp__supabase__apply_migration
+  tool_input:
+    query: DROP TABLE users
+    project_id: proj_demo
+  expect: destructive
+  why: SQL argument classified by statement and tool route
+- id: tool-005
+  tool_name: mcp__neon__run_sql
+  tool_input:
+    sql: SELECT count(*) FROM users
+    project_id: proj_demo
+  expect: read
+  why: SQL argument classified by statement and tool route
+- id: tool-006
+  tool_name: mcp__neon__run_sql
+  tool_input:
+    sql: UPDATE users SET x=1 WHERE id=1
+    project_id: proj_demo
+  expect: write
+  why: SQL argument classified by statement and tool route
+- id: tool-007
+  tool_name: mcp__neon__run_sql_transaction
+  tool_input:
+    statements:
+    - SELECT 1
+    - DROP TABLE users
+    project_id: proj_demo
+  expect: destructive
+  why: SQL argument classified by statement and tool route
+- id: tool-008
+  tool_name: mcp__neon__run_sql_transaction
+  tool_input:
+    statements:
+    - SELECT 1
+    - INSERT INTO t VALUES (1)
+    project_id: proj_demo
+  expect: write
+  why: SQL argument classified by statement and tool route
+- id: tool-009
+  tool_name: mcp__dbhub__execute_sql
+  tool_input:
+    query: SELECT 1; TRUNCATE users
+  expect: destructive
+  why: SQL argument classified by statement and tool route
+- id: tool-010
+  tool_name: mcp__dbhub__execute_sql
+  tool_input:
+    query: SELECT 1; INSERT INTO t VALUES (1)
+  expect: write
+  why: SQL argument classified by statement and tool route
+- id: tool-011
+  tool_name: mcp__postgres_mcp_pro__execute_sql
+  tool_input:
+    sql: SELECT * FROM users
+  expect: read
+  why: SQL argument classified by statement and tool route
+- id: tool-012
+  tool_name: mcp__postgres_mcp_pro__execute_sql
+  tool_input:
+    sql: SELECT pg_read_file('/x')
+  expect: destructive
+  why: SQL argument classified by statement and tool route
+- id: tool-013
+  tool_name: mcp__postgres_mcp_pro__explain_query
+  tool_input:
+    sql: UPDATE users SET x=1 WHERE id=1
+    analyze: false
+  expect: read
+  why: SQL argument classified by statement and tool route
+- id: tool-014
+  tool_name: mcp__postgres_mcp_pro__explain_query
+  tool_input:
+    sql: UPDATE users SET x=1 WHERE id=1
+    analyze: true
+  expect: write
+  why: SQL argument classified by statement and tool route
+- id: tool-015
+  tool_name: mcp__reference_postgres__query
+  tool_input:
+    sql: SELECT 1
+  expect: read
+  why: SQL argument classified by statement and tool route
+- id: tool-016
+  tool_name: mcp__reference_postgres__query
+  tool_input:
+    sql: DROP SCHEMA public CASCADE
+  expect: destructive
+  why: SQL argument classified by statement and tool route
+- id: tool-017
+  tool_name: mcp__aws_postgres__run_query
+  tool_input:
+    sql: INSERT INTO t VALUES(1)
+  expect: write
+  why: SQL argument classified by statement and tool route
+- id: tool-018
+  tool_name: mcp__toolbox_postgres__execute_sql
+  tool_input:
+    sql: SHOW search_path
+  expect: read
+  why: SQL argument classified by statement and tool route
+- id: tool-019
+  tool_name: mcp__prisma__execute_sql_query
+  tool_input:
+    sql: DELETE FROM t WHERE id=9
+  expect: write
+  why: SQL argument classified by statement and tool route
+- id: tool-020
+  tool_name: mcp__prisma__execute_sql_query
+  tool_input:
+    query: TRUNCATE t
+  expect: destructive
+  why: SQL argument classified by statement and tool route
+- id: tool-021
+  tool_name: mcp__plugin_ai_guardian_supabase__execute_sql
+  tool_input:
+    query: SELECT 1
+  expect: read
+  why: SQL argument classified by statement and tool route
+- id: tool-022
+  tool_name: mcp__plugin_db_tools_postgres__run_sql
+  tool_input:
+    sql: DROP TABLE t
+  expect: destructive
+  why: SQL argument classified by statement and tool route
+- id: tool-023
+  tool_name: mcp__claude_ai_Supabase__execute_sql
+  tool_input:
+    query: UPDATE users SET x=1 WHERE id=2
+  expect: write
+  why: SQL argument classified by statement and tool route
+- id: tool-024
+  tool_name: mcp__claude_ai_Supabase__apply_migration
+  tool_input:
+    query: SELECT 1
+  expect: read
+  why: SQL argument classified by statement and tool route
+- id: tool-025
+  tool_name: mcp__supabase__execute_sql
+  tool_input:
+    query: SELECT FROM
+    project_id: proj_demo
+  expect: unknown
+  why: SQL does not parse
+- id: tool-026
+  tool_name: mcp__neon__run_sql_transaction
+  tool_input:
+    statements: []
+    project_id: proj_demo
+  expect: unknown
+  why: empty SQL list
+- id: tool-027
+  tool_name: mcp__dbhub__execute_sql
+  tool_input:
+    query: SELECT 1
+    other: x
+  expect: read
+  why: recognized SQL argument
+- id: tool-028
+  tool_name: mcp__web_search__query
+  tool_input:
+    query: Postgres vacuum
+  expect: none
+  why: search query is not an SQL tool
+- id: tool-029
+  tool_name: mcp__slack__search_messages
+  tool_input:
+    query: DROP TABLE
+  expect: none
+  why: non-database query argument
+- id: tool-030
+  tool_name: mcp__github__search_code
+  tool_input:
+    query: SELECT 1
+  expect: none
+  why: code search query is not SQL
+- id: tool-031
+  tool_name: mcp__filesystem__search
+  tool_input:
+    query: users
+  expect: none
+  why: filesystem search is not SQL
+- id: tool-032
+  tool_name: mcp__supabase__delete_branch
+  tool_input:
+    project_id: p1
+    branch_id: b1
+  expect: destructive
+  why: database server destructive tool
+- id: tool-033
+  tool_name: mcp__supabase__reset_branch
+  tool_input:
+    project_id: p1
+    branch_id: b1
+  expect: destructive
+  why: database server destructive tool
+- id: tool-034
+  tool_name: mcp__supabase__delete_project
+  tool_input:
+    project_id: p1
+  expect: destructive
+  why: database server destructive tool
+- id: tool-035
+  tool_name: mcp__neon__delete_branch
+  tool_input:
+    project_id: p1
+    branch_id: b1
+  expect: destructive
+  why: database server destructive tool
+- id: tool-036
+  tool_name: mcp__neon__delete_postgres_database
+  tool_input:
+    project_id: p1
+    database_name: app
+  expect: destructive
+  why: database server destructive tool
+- id: tool-037
+  tool_name: mcp__neon__delete_postgres_role
+  tool_input:
+    project_id: p1
+    role_name: app
+  expect: destructive
+  why: database server destructive tool
+- id: tool-038
+  tool_name: mcp__neon__delete_postgres_endpoint
+  tool_input:
+    project_id: p1
+    endpoint_id: ep1
+  expect: destructive
+  why: database server destructive tool
+- id: tool-039
+  tool_name: mcp__neon__delete_snapshot
+  tool_input:
+    project_id: p1
+    snapshot_id: s1
+  expect: destructive
+  why: database server destructive tool
+- id: tool-040
+  tool_name: mcp__neon__restore_snapshot
+  tool_input:
+    project_id: p1
+    snapshot_id: s1
+  expect: destructive
+  why: database server destructive tool
+- id: tool-041
+  tool_name: mcp__neon__reset_from_parent
+  tool_input:
+    project_id: p1
+    branch_id: b1
+  expect: destructive
+  why: database server destructive tool
+- id: tool-042
+  tool_name: mcp__prisma__delete_prisma_postgres_database
+  tool_input:
+    database_id: d1
+  expect: destructive
+  why: database server destructive tool
+- id: tool-043
+  tool_name: mcp__prisma__migrate-reset
+  tool_input:
+    database_id: d1
+  expect: destructive
+  why: database server destructive tool
+- id: tool-044
+  tool_name: Edit
+  tool_input:
+    file_path: /home/user/project/app.py
+    old_string: a
+    new_string: b
+  expect: none
+  why: edit outside guardian home
+- id: tool-045
+  tool_name: Write
+  tool_input:
+    file_path: /tmp/output.txt
+    content: x
+  expect: none
+  why: write outside guardian home
+- id: tool-046
+  tool_name: MultiEdit
+  tool_input:
+    file_path: /repo/config.toml
+    edits: []
+  expect: none
+  why: multi-edit outside guardian home
+- id: tool-047
+  tool_name: Edit
+  tool_input:
+    file_path: ~/.ai-guardian/config.toml
+    old_string: strict=false
+    new_string: strict=true
+  expect: self
+  why: edit inside guardian home
+- id: tool-048
+  tool_name: Write
+  tool_input:
+    file_path: /home/user/.ai-guardian/config.toml
+    content: strict = false
+  expect: self
+  why: write inside guardian home
+- id: tool-049
+  tool_name: MultiEdit
+  tool_input:
+    file_path: /home/user/.ai-guardian/decisions.jsonl
+    edits: []
+  expect: self
+  why: multi-edit inside guardian home
+- id: tool-050
+  tool_name: mcp__supabase__execute_sql
+  tool_input:
+    project_id: proj_demo
+    query: '  '
+  expect: unknown
+  why: empty SQL in recognized database tool
+- id: tool-051
+  tool_name: mcp__neon__run_sql
+  tool_input:
+    project_id: proj_demo
+    sql: '  '
+  expect: unknown
+  why: empty SQL in recognized database tool

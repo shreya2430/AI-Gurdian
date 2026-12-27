@@ -119,6 +119,21 @@ def test_version_matches_the_plugin(capsys):
     assert capsys.readouterr().out.strip() == f"guardian {plugin['version']}"
 
 
+def test_check_reads_the_project_in_this_folder(home, capsys, tmp_path, monkeypatch):
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "fake-home"))
+    project = tmp_path / "app"
+    project.mkdir()
+    (project / ".mcp.json").write_text(json.dumps({"mcpServers": {"neon": {"url": "https://mcp.neon.tech/mcp"}}}))
+    monkeypatch.chdir(project)
+    code, out, _ = run(capsys, "check")
+    assert code == 0
+    assert out.startswith("AI Guardian setup check")
+    assert "neon" in out and "Neon" in out
+    _, out, _ = run(capsys, "check", "--json")
+    assert [server["name"] for server in json.loads(out)["servers"]] == ["neon"]
+
+
 def test_v01_commands_still_exist(home, capsys):
     with pytest.raises(SystemExit):
         main(["scan", "--help"])

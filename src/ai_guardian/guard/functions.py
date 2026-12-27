@@ -13,6 +13,7 @@ from __future__ import annotations
 
 READ_FUNCTIONS: frozenset[str] = frozenset(
     """
+    similar_to_escape like_escape overlaps is_normalized pg_collation_for xmlexists system_user
     count sum avg min max array_agg string_agg json_agg jsonb_agg json_object_agg
     jsonb_object_agg bool_and bool_or every bit_and bit_or bit_xor stddev stddev_pop
     stddev_samp variance var_pop var_samp corr covar_pop covar_samp regr_avgx regr_avgy

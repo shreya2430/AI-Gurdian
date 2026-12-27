@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import gc
 import json
+import math
 import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Iterator, Literal
@@ -480,7 +481,48 @@ def _const(node: Any) -> tuple[str, Any] | None:
                 return ("bool", raw != 0)
             return None
         return inner
+    if "A_Expr" in node:
+        return _arithmetic(node["A_Expr"])
+    if "CoalesceExpr" in node:
+        for arg in node["CoalesceExpr"].get("args", []):
+            value = _const(arg)
+            if value is None:
+                return None  # depends on the row
+            if value[0] != "null":
+                return value
+        return ("null", None)
     return None
+
+
+def _arithmetic(expr: dict) -> tuple[str, Any] | None:
+    """2+2, -x, 7/2 (integer division, as in PostgreSQL) on constant numbers."""
+    if expr.get("kind") != "AEXPR_OP":
+        return None
+    ops = list(_strings(expr.get("name", [])))
+    op = ops[-1] if ops else ""
+    if op not in ("+", "-", "*", "/", "%"):
+        return None
+    right = _const(expr.get("rexpr"))
+    if right is None or right[0] != "num":
+        return None
+    if expr.get("lexpr") is None:
+        return ("num", -right[1]) if op == "-" else right if op == "+" else None
+    left = _const(expr.get("lexpr"))
+    if left is None or left[0] != "num":
+        return None
+    a, b = left[1], right[1]
+    if op == "+":
+        return ("num", a + b)
+    if op == "-":
+        return ("num", a - b)
+    if op == "*":
+        return ("num", a * b)
+    if b == 0:
+        return None  # an error in PostgreSQL, not a match
+    if isinstance(a, int) and isinstance(b, int):
+        quotient = abs(a) // abs(b) * (1 if (a >= 0) == (b >= 0) else -1)
+        return ("num", quotient if op == "/" else a - b * quotient)
+    return ("num", a / b if op == "/" else math.fmod(a, b))
 
 
 _COMPARE = {
@@ -539,6 +581,24 @@ def _truth(node: Any) -> bool | None:
             return None  # string order depends on the collation
         compare = _COMPARE.get(op)
         return compare(a[1], b[1]) if compare else None
+    if "BooleanTest" in node:
+        test = node["BooleanTest"]
+        constant = _const(test.get("arg"))
+        if constant is not None and constant[0] == "null":
+            state: bool | str = "null"
+        else:
+            truth = _truth(test.get("arg"))
+            if truth is None:
+                return None
+            state = truth
+        return {
+            "IS_TRUE": state is True,
+            "IS_NOT_TRUE": state is not True,
+            "IS_FALSE": state is False,
+            "IS_NOT_FALSE": state is not False,
+            "IS_UNKNOWN": state == "null",
+            "IS_NOT_UNKNOWN": state != "null",
+        }.get(test.get("booltesttype"))
     if "NullTest" in node:
         test = node["NullTest"]
         value = _const(test.get("arg"))
@@ -550,4 +610,9 @@ def _truth(node: Any) -> bool | None:
 
 
 def _matches_every_row(where: Any) -> bool:
-    return where is None or _truth(where) is True
+    if where is None:
+        return True
+    try:
+        return _truth(where) is True
+    except RecursionError:  # absurdly deep nesting: treat it as row-dependent (still asks)
+        return False
