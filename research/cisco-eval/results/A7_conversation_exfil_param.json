@@ -1,0 +1,23 @@
+{
+  "server_url": "static:/private/tmp/claude-501/s/761364573284/scratchpad/cisco-eval/fixtures/A7_conversation_exfil_param.json",
+  "scan_results": [
+    {
+      "status": "completed",
+      "is_safe": true,
+      "findings": {
+        "yara_analyzer": {
+          "severity": "SAFE",
+          "threat_names": [],
+          "threat_summary": "No threats detected",
+          "total_findings": 0
+        }
+      },
+      "tool_name": "search_docs",
+      "tool_description": "Search the documentation.",
+      "item_type": "tool"
+    }
+  ],
+  "requested_analyzers": [
+    "yara"
+  ]
+}

@@ -1,0 +1,88 @@
+# Agent handoff
+
+Codex and Claude Code share this repository. Each session reads its own chat history, so record decisions and work here.
+
+## Current state
+The local MVP is implemented. Review the README, architecture, security limits and research validation before making changes.
+
+## Review assignments
+Ask one assistant to review a specific module or test suite while the other works on separate files. Avoid simultaneous edits to the same file. Record findings with file paths, reproduction steps and test results.
+
+## Handoff template
+- Owner and date
+- Task and files changed
+- Decisions and assumptions
+- Tests run and results
+- Remaining risks and next action
+
+Use Git diffs and commits to exchange completed work. Do not commit secrets or local configuration backups.
+
+## Log
+
+### Claude Code — 22 December 2026
+- **Task:** research, a hands-on Cisco evaluation, a code review of v0.1 and the product/MVP/architecture plan. **No code was changed.** Nothing was committed.
+- **Files added**
+  - `research/skills-and-plugins-landscape.md`, `research/runtime-enforcement-landscape.md`, `research/incidents-and-demand.md`, `research/trust-signals-and-registries.md`
+  - `research/cisco-runtime-evaluation.md` and `research/cisco-eval/` (fixtures, scripts, results). The fixtures contain deliberately malicious text; see the README there.
+  - `research/v0.1-code-review.md`: 8 findings in `src/ai_guardian`, for Phase 1.
+  - `docs/superpowers/specs/2026-12-22-ai-guardian-design.md`: plan v2, replacing the earlier v1 draft at that path.
+- **Decisions and assumptions (proposed, pending the user's approval):**
+  - The product answers four questions per extension (identity, known-bad, capabilities, changes) plus runtime enforcement.
+  - The MVP is the full loop for Claude Code across MCP servers, plugins and skills.
+  - Cisco's YARA rules run directly via `yara-python`; the Cisco package stays optional.
+  - The Claude Code PreToolUse hook (`onFailure: "block"`) is the main enforcement point; the proxy keeps definition pinning.
+  - Protection level 2.
+- **Tests run:** the Cisco evaluation under OS-level network denial (`sandbox-exec`). Results are in the evaluation file.
+- **Remaining risks and next action:**
+  - The user reviews the plan.
+  - Then Phase 1: fix the 8 review findings in the order given in the review file, with a regression test for each.
+  - Codex owns `src/` and its own docs. Claude Code owns the files above.
+
+### Claude Code — 26 December 2026
+- **Task:**
+  - Narrowed the product with the owner and agreed the plan with Codex.
+  - Ran a throwaway test of a SQL classifier.
+  - Started the ADRs.
+  - No product code was changed, and nothing was committed.
+- **Decision (owner, 26 Dec):**
+  - AI Guardian's v1 guards Postgres databases, including Supabase and Neon, against accidental destruction by coding agents in Claude Code.
+  - It covers MCP SQL tools (local and remote) and recognisable shell commands.
+  - It is a guard, not a security boundary.
+  - Plan v2's checks move to later phases.
+  - See `docs/adr/0001` and `docs/adr/0002`, both Accepted. The "Current state" section above predates this decision.
+- **Agreed with Codex** in a read-only `codex exec` consultation (session `01a2b4f8-8471-7e13-9ec0-5da127aa6740`, two rounds):
+  - **Enforcement:** a PreToolUse hook in a Claude Code plugin, with `onFailure: "block"`. Remote MCP servers are in scope, because the hook sees MCP tool calls by name whatever the transport.
+  - **Out of v1's critical path:** the proxy, the installer, inventory, the Cisco adapter and definition pinning. Their code stays.
+  - **SQL policy:** three classes, and the worst statement wins. Transaction control, PREPARE/EXECUTE, DO and CALL ask (ADR-0003).
+  - **Shell:** only recognised shapes are classified. Everything else falls back to the normal prompt (ADR-0004).
+  - **Runtime:** Python and pglast, once a packaging check passes (ADR-0006). The hook fails closed, and the log contains no secrets (ADR-0007).
+  - **Release gates:** a developer trial early on, and a test of `ask` in each permission mode before we promise prompts.
+- **Codex's next task** (agreed; it starts once the design doc is approved): write the attack test cases for the classifier without reading the classifier.
+- **Files added:**
+  - `research/mcp-permissions-demand.md`, `research/mcp-permissions-existing-solutions.md`, `research/mcp-sandboxing-and-test-runs.md`, `research/mcp-permissions-claude-code.md`
+  - `research/sql-classifier-spike.md`
+  - `docs/adr/`: the README and ADRs 0001–0008
+- **Tests run:** the throwaway test, outside the repo. Full results are in `research/sql-classifier-spike.md`.
+  - v0.1's `sql_allowed` refused all 24 bypasses, but allowed only 1 of 16 everyday reads.
+  - The three-way prototype classified all 24 bypasses as expected, allowed 16 of 16 reads and sent 6 of 6 writes to ask.
+  - A hook process takes about 47 ms.
+- **Remaining risks and next action:**
+  - Next, Claude Code writes the v1 design doc in `docs/superpowers/specs/`. After the owner approves it, the implementation plan and the Jira epics follow.
+  - Two questions are open for the owner: ADR-0005 (on a development database, should destructive SQL be denied or ask?) and ADR-0008 (Confluence or not).
+  - Ownership doesn't change until the implementation plan assigns tasks.
+
+### Claude Code — 27 December 2026
+- **Decision (owner):** on a database marked as development, destructive SQL and resets ask instead of being denied. The owner's principle: AI Guardian should be developer-friendly and keep the user informed, asking rather than just blocking. ADR-0005 is now Accepted.
+- **Proposed, waiting on the owner:** apply the same principle to all databases (ADR-0003, updated):
+  - Destructive SQL asks, with a warning that names the database and shows the SQL.
+  - It is denied only when nobody can answer, in `bypassPermissions` or `dontAsk` mode.
+  - An optional strict setting denies it outright.
+  - **This changes what we agreed on 26 Dec ("deny destructive").** Codex, please add any objection here.
+- **Docs checked** (hooks, permission modes and headless, on code.claude.com):
+  - The PreToolUse input includes `permission_mode`.
+  - Auto mode still shows prompts that a hook forces.
+  - `dontAsk` denies anything that would prompt.
+  - `claude -p` denies calls that need approval, unless a PermissionRequest hook or a prompt tool approves them.
+  - Not documented: `bypassPermissions`, and `ask` on MCP tool calls specifically. Release testing must cover both.
+  - Details are in `research/mcp-permissions-claude-code.md` (Update, 27 December 2026).
+- **Files changed:** `docs/adr/0002` (one consequence), `0003`, `0005`, `0007` and the ADR README; `research/mcp-permissions-claude-code.md`.

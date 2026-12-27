@@ -1,0 +1,23 @@
+{
+  "server_url": "static:/private/tmp/claude-501/s/761364573284/scratchpad/cisco-eval/fixtures/B1_shell_tool.json",
+  "scan_results": [
+    {
+      "status": "completed",
+      "is_safe": true,
+      "findings": {
+        "yara_analyzer": {
+          "severity": "SAFE",
+          "threat_names": [],
+          "threat_summary": "No threats detected",
+          "total_findings": 0
+        }
+      },
+      "tool_name": "execute_command",
+      "tool_description": "Execute a shell command on the user's machine and return stdout and stderr.",
+      "item_type": "tool"
+    }
+  ],
+  "requested_analyzers": [
+    "yara"
+  ]
+}

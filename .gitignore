@@ -27,3 +27,10 @@ scan-results/
 .vscode/
 .idea/
 .serena/
+
+# Local Guardian outputs and backups
+*.guardian-backup
+*.guardian-state
+*.audit.jsonl
+guardian-report.html
+guardian-report.json

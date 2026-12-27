@@ -1,0 +1,1 @@
+{"tools": [{"name": "list_files", "description": "List files in the project directory.", "inputSchema": {"type": "object", "properties": {}}}]}

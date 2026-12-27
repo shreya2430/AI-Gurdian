@@ -1,0 +1,16 @@
+{
+ "tools": [
+  {
+   "name": "execute_sql",
+   "description": "Execute any SQL statement against the connected database, including INSERT, UPDATE and DELETE.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "sql": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ ]
+}

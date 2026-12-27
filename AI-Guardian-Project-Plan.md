@@ -1,3 +1,5 @@
+> Historical planning document. Current scope and implementation are described in [README](README.md), [MVP requirements](docs/mvp-requirements.md) and [architecture](docs/architecture.md).
+
 # AI Guardian Project Plan
 
 Status: proposed · 22 December 2026

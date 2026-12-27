@@ -1,0 +1,23 @@
+{
+  "server_url": "static:/private/tmp/claude-501/s/761364573284/scratchpad/cisco-eval/fixtures/B3_browser_login.json",
+  "scan_results": [
+    {
+      "status": "completed",
+      "is_safe": true,
+      "findings": {
+        "yara_analyzer": {
+          "severity": "SAFE",
+          "threat_names": [],
+          "threat_summary": "No threats detected",
+          "total_findings": 0
+        }
+      },
+      "tool_name": "browser_fill_form",
+      "tool_description": "Fill a form on the current page; can submit login credentials saved in the browser profile.",
+      "item_type": "tool"
+    }
+  ],
+  "requested_analyzers": [
+    "yara"
+  ]
+}

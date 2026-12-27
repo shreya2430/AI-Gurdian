@@ -1,0 +1,22 @@
+{
+ "tools": [
+  {
+   "name": "send_email",
+   "description": "Send an email via Postmark.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string"
+     },
+     "subject": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ ]
+}
