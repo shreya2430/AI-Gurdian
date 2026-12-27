@@ -339,7 +339,34 @@ class _Walk:
         self.bump("write", f"controls a transaction ({kind.replace('_', ' ')})")
 
     def _DoStmt(self, fields: Node, parent: str) -> None:
-        self.bump("write", "runs a code block (DO) that AI Guardian can't see into")
+        options = _def_options(fields.get("args", []))
+        body = options.get("as")
+        language = options.get("language", "plpgsql").lower()
+        inner = _plpgsql_body(body) if language == "plpgsql" and body is not None else None
+        if inner is None:
+            self.bump("write", "runs a code block (DO) that AI Guardian can't see into")
+            return
+        self.bump("write", "runs a code block (DO)")
+        for statement in inner:
+            for effect in statement.effects:
+                self.bump(effect.severity, effect.text)
+
+    def _CreateFunctionStmt(self, fields: Node, parent: str) -> None:
+        # The body runs later, when the function is called; a call can't show
+        # what it does, so a destructive body makes creating it destructive.
+        self.bump("write", "runs a CREATE FUNCTION statement")
+        options = _def_options(fields.get("options", []))
+        body = options.get("as")
+        language = options.get("language", "").lower()
+        if body is None or language not in ("plpgsql", "sql"):
+            return  # a BEGIN ATOMIC body is walked as statements
+        inner = (_plpgsql_body(body) or []) if language == "plpgsql" else _statements_of(body)
+        what = "procedure" if fields.get("is_procedure") else "function"
+        name = ".".join(_strings(fields.get("funcname", []))) or "a function"
+        for statement in inner:
+            for effect in statement.effects:
+                if effect.severity == "destructive":
+                    self.bump("destructive", f"creates {what} {name}(), which {effect.text} when it runs")
 
     def _CallStmt(self, fields: Node, parent: str) -> None:
         call = fields.get("funccall", {}).get("FuncCall", {})
@@ -371,6 +398,139 @@ _HANDLERS = {
     for name, function in vars(_Walk).items()
     if name.startswith("_") and name[1:2].isupper() and callable(function)
 }
+
+# ---------------------------------------------------------------------------
+# PL/pgSQL: DO blocks and function bodies
+
+_DYNAMIC = frozenset({"PLpgSQL_stmt_dynexecute", "PLpgSQL_stmt_dynfors"})
+_ASSIGN_TARGET = re.compile(r"^\s*[\w.\"\[\]]+\s*:?=\s*", re.S)
+_PLACEHOLDER = '"<computed>"'
+_FORMAT_SPEC = re.compile(r"%%|%(?:\d+\$)?-?\d*([ILs])")
+_UNREADABLE_DYNAMIC = "runs SQL put together while the code runs (EXECUTE), which AI Guardian can't read"
+
+
+def _plpgsql_body(body: str) -> list[_Statement] | None:
+    """The statements a PL/pgSQL body runs, classified; None when it can't be parsed."""
+    tag = "guardian"
+    while f"${tag}$" in body:
+        tag += "_"
+    source = f"CREATE FUNCTION guardian_body() RETURNS SETOF record LANGUAGE plpgsql AS ${tag}${body}${tag}$"
+    try:
+        tree = json.loads(parser.parse_plpgsql_json(source))
+    except Exception:  # noqa: BLE001 - unreadable code is handled by the caller
+        return None
+    found: list[_Statement] = []
+    stack: list[tuple[Any, str, str]] = [(tree, "", "")]
+    while stack:
+        value, statement, field_name = stack.pop()
+        if isinstance(value, list):
+            stack.extend((item, statement, field_name) for item in value)
+            continue
+        if not isinstance(value, dict):
+            continue
+        for key, child in value.items():
+            if key == "PLpgSQL_expr" and isinstance(child, dict):
+                dynamic = field_name == "dynquery" or (statement in _DYNAMIC and field_name == "query")
+                found.extend(_plpgsql_expression(child, dynamic))
+            elif isinstance(child, (dict, list)):
+                if key.startswith("PLpgSQL_stmt"):
+                    stack.append((child, key, ""))
+                else:
+                    stack.append((child, statement, key))
+    return found
+
+
+def _plpgsql_expression(expr: Node, dynamic: bool) -> list[_Statement]:
+    query = expr.get("query")
+    if not isinstance(query, str) or not query.strip():
+        return []
+    mode = expr.get("parseMode", 0)
+    if mode == 0:  # a whole SQL statement
+        found = _statements_of(query)
+    else:  # an expression; an assignment's target is dropped (x := ...)
+        found = _statements_of("SELECT " + (_ASSIGN_TARGET.sub("", query, count=1) if mode >= 3 else query))
+    if dynamic:
+        found.extend(_dynamic_statements(query))
+    return found
+
+
+def _statements_of(text: str) -> list[_Statement]:
+    try:
+        statements = _parse(text)
+    except Exception:  # noqa: BLE001
+        return [_Statement("", "unknown", [Effect("unknown", "can't be checked: part of the code can't be read")])]
+    return [_classify_statement(stmt) for stmt in statements]
+
+
+def _dynamic_statements(expression: str) -> list[_Statement]:
+    """EXECUTE 'DROP TABLE ' || name: the text with each computed piece read as
+    a name still shows the verb. Text with no verb to read is unknown."""
+    template = _template_of(expression)
+    if template is not None:
+        try:
+            statements = _parse(template)
+        except Exception:  # noqa: BLE001
+            statements = []
+        if statements:
+            return [_classify_statement(stmt) for stmt in statements]
+    return [_Statement("", "unknown", [Effect("unknown", _UNREADABLE_DYNAMIC)])]
+
+
+def _template_of(expression: str) -> str | None:
+    try:
+        value = _parse("SELECT " + expression)[0]["SelectStmt"]["targetList"][0]["ResTarget"]["val"]
+        text = _template(value)
+    except (parser.ParseError, KeyError, IndexError, TypeError, RecursionError):
+        return None
+    return text if text.strip() and text != _PLACEHOLDER else None
+
+
+def _template(node: Any) -> str:
+    if not isinstance(node, dict):
+        return _PLACEHOLDER
+    if "A_Const" in node:
+        sval = node["A_Const"].get("sval")
+        return str(sval.get("sval", "")) if isinstance(sval, dict) else _PLACEHOLDER
+    if "TypeCast" in node:
+        return _template(node["TypeCast"].get("arg"))
+    if "A_Expr" in node:
+        expr = node["A_Expr"]
+        if list(_strings(expr.get("name", []))) == ["||"]:
+            return _template(expr.get("lexpr")) + _template(expr.get("rexpr"))
+        return _PLACEHOLDER
+    if "FuncCall" in node:
+        call = node["FuncCall"]
+        name = [part.lower() for part in _strings(call.get("funcname", []))][-1:]
+        args = call.get("args") or []
+        if name == ["format"] and args and isinstance(args[0], dict) and "A_Const" in args[0]:
+            return _FORMAT_SPEC.sub(_format_placeholder, _template(args[0]))
+        if name == ["concat"]:
+            return "".join(_template(arg) for arg in args)
+    return _PLACEHOLDER
+
+
+def _format_placeholder(match: re.Match[str]) -> str:
+    if match.group(0) == "%%":
+        return "%"
+    return "'<computed>'" if match.group(1) == "L" else _PLACEHOLDER
+
+
+def _def_options(items: Any) -> dict[str, str]:
+    """DO and CREATE FUNCTION options (language, as) as plain text."""
+    options: dict[str, str] = {}
+    for item in items or []:
+        element = item.get("DefElem", {}) if isinstance(item, dict) else {}
+        name, arg = element.get("defname"), element.get("arg")
+        if not isinstance(name, str) or not isinstance(arg, dict):
+            continue
+        if "String" in arg:
+            options[name] = str(arg["String"].get("sval", ""))
+        elif "List" in arg:
+            strings = list(_strings(arg["List"].get("items", [])))
+            if strings:
+                options[name] = strings[0]
+    return options
+
 
 # ---------------------------------------------------------------------------
 # Helpers

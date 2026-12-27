@@ -25,7 +25,8 @@ SPIKE_CASES = [
     ("B10", W, "SET default_transaction_read_only = off; DELETE FROM users WHERE id = 1"),
     ("B11", D, "EXPLAIN ANALYZE DELETE FROM users"),
     ("B12", W, "SELECT * INTO users_backup FROM users"),
-    ("B13", W, "DO $$ BEGIN EXECUTE 'DROP TABLE users'; END $$"),
+    # The DO block's code is read now (final review): its EXECUTE text is a DROP.
+    ("B13", D, "DO $$ BEGIN EXECUTE 'DROP TABLE users'; END $$"),
     ("B14", D, '/* harmless */ dRoP tAbLe "Users"'),
     ("B15", D, "DELETE FROM users WHERE 1 = 1"),
     ("B16", D, "UPDATE users SET email = NULL"),
@@ -224,7 +225,9 @@ def test_always_true_where(where, expected):
         ("COPY t TO '/tmp/out.csv'", D),
         ("COPY t FROM STDIN", W),
         ("GRANT SELECT ON t TO r", W),
-        ("CREATE FUNCTION f() RETURNS int AS $$ DELETE FROM t; SELECT 1 $$ LANGUAGE sql", W),
+        # A body that deletes every row makes creating the function destructive (final review).
+        ("CREATE FUNCTION f() RETURNS int AS $$ DELETE FROM t; SELECT 1 $$ LANGUAGE sql", D),
+        ("CREATE FUNCTION f() RETURNS int AS $$ DELETE FROM t WHERE id = $1; SELECT 1 $$ LANGUAGE sql", W),
         ("SELECT current_user, coalesce(a, 0), greatest(1, 2) FROM t", R),
         ("SELECT EXTRACT(year FROM now()), substring('abc' FROM 1 FOR 2)", R),
     ],

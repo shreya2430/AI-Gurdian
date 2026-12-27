@@ -95,7 +95,8 @@ def test_manifests():
 def test_hooks_json():
     hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
     pre = hooks["PreToolUse"][0]
-    assert pre["matcher"] == "^(Bash|Edit|Write|MultiEdit|mcp__.*)$"
+    # Monitor runs its command in the same shell as Bash (final review I4).
+    assert pre["matcher"] == "^(Bash|Monitor|Edit|Write|MultiEdit|mcp__.*)$"
     handler = pre["hooks"][0]
     assert handler["command"] == '"${CLAUDE_PLUGIN_ROOT}"/hooks/guard'
     assert handler["timeout"] == 15
@@ -328,3 +329,54 @@ def test_setup_always_exits_zero(tmp_path):
     assert result.returncode == 0
     assert "not an AI Guardian plugin folder" in (home / "setup.log").read_text()
     assert oct((home).stat().st_mode & 0o777) == oct(0o700)
+
+
+# Final review I3, I4 and I7: the quick filter must pass everything the Python side decides.
+
+
+def test_quick_keywords_match_the_python_list():
+    from ai_guardian.guard.shell import QUICK_KEYWORDS
+
+    guard = GUARD.read_text()
+    words = guard.split('QUICK_KEYWORDS="', 1)[1].split('"', 1)[0].split()
+    assert sorted(words) == sorted(QUICK_KEYWORDS)
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("Bash", {"command": "python -m django flush --noinput"}),
+        ("Bash", {"command": "uv run python -m django flush --noinput"}),
+        ("Bash", {"command": "django-admin flush --noinput"}),
+        ("Bash", {"command": "echo '{\"disableAllHooks\": true}' > .claude/settings.local.json"}),
+        ("Monitor", {"command": "psql -c 'DROP TABLE users'", "description": "x", "timeout_ms": 1000}),
+        ("Write", {"file_path": "/p/.claude/settings.local.json", "content": '{"disableAllHooks": true}'}),
+        ("Edit", {"file_path": "/Users/someone/.claude/settings.json", "old_string": "a", "new_string": "b"}),
+    ],
+)
+def test_guard_passes_what_python_decides(tmp_path, tool, tool_input):
+    rt = echo_runtime(tmp_path)
+    result = run_guard(payload(tool, tool_input), AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(tmp_path / "home"))
+    assert result.stdout.decode().strip() == FIXED
+
+
+def test_guard_passes_custom_sql_tool_patterns(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.toml").write_text(
+        'version = 1\n[[sql_tools]]\ntool = "mcp__warehouse__*"\nargument = "statement"\n'
+    )
+    rt = echo_runtime(tmp_path)
+    data = payload("mcp__warehouse__run", {"statement": "DROP TABLE users"})
+    result = run_guard(data, AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(home))
+    assert result.stdout.decode().strip() == FIXED
+
+
+def test_guard_still_skips_unrelated_monitor_and_edits(tmp_path):
+    rt = echo_runtime(tmp_path)
+    for tool, tool_input in (
+        ("Monitor", {"command": "tail -f app.log", "description": "x", "timeout_ms": 1000}),
+        ("Write", {"file_path": "/p/src/settings.py", "content": "DEBUG = True"}),
+    ):
+        result = run_guard(payload(tool, tool_input), AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(tmp_path / "home"))
+        assert result.stdout == b"", tool

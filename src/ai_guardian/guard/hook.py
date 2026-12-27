@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -15,15 +16,18 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence, TextIO
 
 from .config import Config, guardian_home, load_config
-from .decide import Decision, decide, render
+from .decide import Decision, decide, excerpt, render
 from .log import log_decision
-from .shell import inspect_command
+from .shell import LOOSENING, SHELL_RANK, ShellCall, ShellPart, inspect_command
 from .sql import RANK, SqlResult, classify_sql
 from .targets import UNKNOWN_TARGET
 from .tools import inspect_tool_call
 
 NO_OPINION = Decision("none", "", None)
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit")
+# Monitor runs its command in the same shell as Bash.
+SHELL_TOOLS = ("Bash", "Monitor")
+SETTINGS_EFFECT = "changes Claude Code settings that can turn AI Guardian off"
 INTERNAL_ERROR = (
     "AI Guardian hit an internal error and couldn't check this call. Approve only if you're sure"
     " it's safe. Run /ai-guardian:check to see what's wrong."
@@ -82,41 +86,32 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
     arguments = tool_input if isinstance(tool_input, dict) else {}
     facts: dict[str, Any] = {"tool": tool if isinstance(tool, str) else None}
 
-    if tool == "Bash":
+    if tool in SHELL_TOOLS:
         command = arguments.get("command")
         if not isinstance(command, str):
             return NO_OPINION, facts
         call = inspect_command(command, home)
         if call is None:
             return NO_OPINION, facts
-        facts.update(source="shell", target=call.target.key())
-        result = call.sql_result
-        if result is not None:
-            facts.update(fingerprint=result.fingerprint, kinds=list(result.kinds))
-        sql_decided = result is not None and result.cls == call.cls
-        effects = effects_for(result, call.cls) if sql_decided else list(call.effects)
-        facts["effects"] = effects
-        decision = decide(
-            call.cls,
-            call.target,
-            cfg,
-            effects=effects,
-            sql=call.sql if sql_decided else None,
-            source="shell",
-            command=command,
-        )
+        decision, part, effects = _decide_shell(call, cfg, command)
+        facts.update(source="shell", target=part.target.key(), effects=effects)
+        if part.sql_result is not None:
+            facts.update(fingerprint=part.sql_result.fingerprint, kinds=list(part.sql_result.kinds))
         return decision, facts
 
     if tool in EDIT_TOOLS:
         path = arguments.get("file_path")
         cwd = payload.get("cwd")
-        if not isinstance(path, str) or not _inside_home(path, home, cwd if isinstance(cwd, str) else None):
+        if not isinstance(path, str):
             return NO_OPINION, facts
-        facts.update(source="edit", target="self", effects=["edits a file in AI Guardian's folder"])
-        decision = decide(
-            "self", UNKNOWN_TARGET, cfg,
-            effects=("edits a file in AI Guardian's folder",), sql=None, source="edit", command=path,
-        )
+        if _inside_home(path, home, cwd if isinstance(cwd, str) else None):
+            effect = "edits a file in AI Guardian's folder"
+        elif _claude_settings(path) and _loosens(arguments):
+            effect = SETTINGS_EFFECT
+        else:
+            return NO_OPINION, facts
+        facts.update(source="edit", target="self", effects=[effect])
+        decision = decide("self", UNKNOWN_TARGET, cfg, effects=(effect,), sql=None, source="edit", command=path)
         return decision, facts
 
     if isinstance(tool, str) and tool.startswith("mcp__"):
@@ -129,6 +124,13 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
             decision = decide(
                 "unknown", call.target, cfg,
                 effects=("the tool's SQL argument is missing or isn't text",), sql=None, source="mcp",
+            )
+        elif call.kind == "write_tool":
+            shown = f"{tool.rsplit('__', 1)[-1]} {_compact(tool_input)}"
+            facts["effects"] = [call.effect or ""]
+            decision = decide(
+                "unseen", call.target, cfg,
+                effects=(call.effect or "",), sql=None, source="mcp", command=shown,
             )
         elif call.kind == "destructive_tool":
             shown = f"{tool.rsplit('__', 1)[-1]} {_compact(tool_input)}"
@@ -149,6 +151,64 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
         return decision, facts
 
     return NO_OPINION, facts
+
+
+def _decide_shell(call: ShellCall, cfg: Config, command: str) -> tuple[Decision, ShellPart, list[str]]:
+    """Decide each part of a command against its own database, then combine
+    (ADR-0004): deny over ask over no opinion over allow. A part AI Guardian
+    didn't read stops an allow, so an allow never covers what it didn't see."""
+    decided: list[tuple[Decision, ShellPart, list[str], str | None]] = []
+    for part in call.parts:
+        result = part.sql_result
+        sql_decided = result is not None and result.cls == part.cls
+        effects = effects_for(result, part.cls) if sql_decided else list(part.effects)
+        sql = part.sql if sql_decided else None
+        decision = decide(part.cls, part.target, cfg, effects=effects, sql=sql, source="shell", command=command)
+        decided.append((decision, part, effects, sql))
+    for action in ("deny", "ask"):
+        chosen = [item for item in decided if item[0].action == action]
+        if chosen:
+            primary = max(chosen, key=lambda item: SHELL_RANK[item[1].cls])
+            others = [item for item in decided if item[0].action in ("deny", "ask") and item is not primary]
+            reason = primary[0].reason + "".join(_also(item[0], item[3]) for item in others)
+            return Decision(action, reason, primary[0].cls), primary[1], primary[2]
+    primary = max(decided, key=lambda item: SHELL_RANK[item[1].cls])
+    if call.unread:
+        return NO_OPINION, primary[1], primary[2]
+    return primary[0], primary[1], primary[2]
+
+
+_PREFIX = re.compile(r"^⚠ ?AI Guardian(?: \(strict mode\))?: |^AI Guardian: ")
+
+
+def _also(decision: Decision, sql: str | None) -> str:
+    """Another part of the same command that also needs approval: every database and risky statement is shown."""
+    head = _PREFIX.sub("", decision.reason.split("\n", 1)[0])
+    text = f"\nAlso in this command: {head}"
+    if sql:
+        text += "\n  " + excerpt(sql)
+    return text
+
+
+def _claude_settings(path: str) -> bool:
+    """Claude Code's settings files, where a plugin or every hook can be turned off."""
+    parts = Path(path.replace("\\", "/")).parts
+    if not parts:
+        return False
+    name = parts[-1].lower()
+    if name == "managed-settings.json":
+        return True
+    return name in ("settings.json", "settings.local.json") and len(parts) > 1 and parts[-2] == ".claude"
+
+
+def _loosens(arguments: Mapping[str, object]) -> bool:
+    texts: list[object] = [arguments.get(key) for key in ("content", "old_string", "new_string")]
+    edits = arguments.get("edits")
+    if isinstance(edits, list):
+        for edit in edits:
+            if isinstance(edit, dict):
+                texts += [edit.get("old_string"), edit.get("new_string")]
+    return any(isinstance(text, str) and LOOSENING.search(text) for text in texts)
 
 
 def _classify_many(statements: Sequence[str]) -> SqlResult:

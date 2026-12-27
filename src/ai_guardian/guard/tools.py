@@ -19,6 +19,9 @@ from .config import Config
 from .targets import Target, mcp_target, neon_target, supabase_target
 
 DB_HINTS = ("postgres", "pg", "sql", "db", "database", "supabase", "neon", "dbhub", "toolbox", "prisma")
+# Servers that are certainly Postgres: a generic "query" tool there that gets
+# an SQL argument it can't read asks instead of being let through.
+POSTGRES_HINTS = ("postgres", "pg", "supabase", "neon")
 
 # Names that only SQL tools use. DBHub with several databases names its tool
 # execute_sql_<source>, which the prefix rule below also covers.
@@ -48,12 +51,24 @@ DESTRUCTIVE_TOOLS: dict[str, str] = {
     # Prisma
     "delete_prisma_postgres_database": "deletes a Prisma Postgres database and all its data",
     "migrate-reset": "drops the database and re-applies every migration; all data is lost",
+    # Supabase: its definition says "Merges migrations and edge functions from
+    # a development branch to production" and marks it destructive.
+    "merge_branch": "merges a development branch into production, applying its migrations to the production database",
 }
+# Tools that change the database with SQL the call doesn't show.
+WRITE_TOOLS: dict[str, str] = {
+    "migrate-dev": "creates and applies a migration",  # Prisma's local MCP server
+}
+# Neon applies migration_sql to the parent branch unless apply_changes is false.
+MIGRATION_TOOLS = frozenset({"complete_database_migration"})
+# explain_query (Postgres MCP Pro) and explain_sql_statement (Neon): EXPLAIN
+# ANALYZE runs the statement. Both default analyze to false.
+EXPLAIN_TOOLS = frozenset({"explain_query", "explain_sql_statement"})
 
 
 @dataclass(frozen=True)
 class ToolCall:
-    kind: Literal["sql", "destructive_tool", "unusable"]
+    kind: Literal["sql", "destructive_tool", "write_tool", "unusable"]
     sql: tuple[str, ...]
     target: Target
     effect: str | None = None
@@ -84,16 +99,28 @@ def inspect_tool_call(tool_name: str, tool_input: object, cfg: Config) -> ToolCa
     if server is None:
         return None
     hinted = any(hint in server.lower() for hint in DB_HINTS)
-    if base == "explain_query":
-        return _explain_call(arguments, _target(server, base, arguments))
+    target = _target(server, base, arguments)
+    if base in EXPLAIN_TOOLS:
+        return _explain_call(arguments, target)
+    if base in MIGRATION_TOOLS:
+        if arguments is not None and _is_false(arguments.get("apply_changes"), default=True):
+            return None  # only deletes the temporary branch
+        return _sql_call(arguments, ("migration_sql", "migrationSql"), target)
     if base in SPECIFIC_SQL_TOOLS or base.startswith("execute_sql_"):
-        return _sql_call(arguments, SQL_ARGUMENTS, _target(server, base, arguments))
+        return _sql_call(arguments, SQL_ARGUMENTS, target)
     if base in GENERIC_SQL_TOOLS and hinted:
-        call = _sql_call(arguments, SQL_ARGUMENTS, _target(server, base, arguments))
-        # Without readable SQL a generic name ("query") isn't evidence of SQL.
-        return call if call.kind == "sql" else None
+        call = _sql_call(arguments, SQL_ARGUMENTS, target)
+        if call.kind == "sql":
+            return call
+        # Without readable SQL a generic name ("query") isn't evidence of SQL,
+        # except on a Postgres server given an SQL argument it can't read.
+        postgres = any(hint in server.lower() for hint in POSTGRES_HINTS)
+        given = arguments is None or any(key in arguments for key in SQL_ARGUMENTS)
+        return call if postgres and given else None
     if base in DESTRUCTIVE_TOOLS and hinted:
-        return ToolCall("destructive_tool", (), _target(server, base, arguments), DESTRUCTIVE_TOOLS[base])
+        return ToolCall("destructive_tool", (), target, DESTRUCTIVE_TOOLS[base])
+    if base in WRITE_TOOLS and hinted:
+        return ToolCall("write_tool", (), target, WRITE_TOOLS[base])
     return None
 
 
@@ -140,11 +167,19 @@ def _explain_call(arguments: dict[str, Any] | None, target: Target) -> ToolCall:
     call = _sql_call(arguments, ("sql", "query"), target)
     if call.kind != "sql" or arguments is None:
         return call
-    analyze = arguments.get("analyze", False)
-    if analyze is False or (isinstance(analyze, str) and analyze.strip().lower() in ("false", "no", "off", "0", "")):
+    if _is_false(arguments.get("analyze"), default=False):
         return ToolCall("sql", tuple(f"EXPLAIN {sql}" for sql in call.sql), target)
     # EXPLAIN ANALYZE runs the statement, so it's classified as the statement.
     return call
+
+
+def _is_false(value: object, default: bool) -> bool:
+    """A flag the tool reads as false; a missing one (None) takes the tool's default."""
+    if value is None:
+        return not default
+    if value is False or (isinstance(value, (int, float)) and value == 0):
+        return True
+    return isinstance(value, str) and value.strip().lower() in ("false", "no", "off", "0", "")
 
 
 def _project_id(arguments: dict[str, Any] | None) -> str | None:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_guardian.guard.shell import RECOGNISED_TOOLS, inspect_command
+from ai_guardian.guard.shell import _ALIASES, RECOGNISED_TOOLS, inspect_command
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = Path("/Users/someone/.ai-guardian")
@@ -33,7 +33,7 @@ def cls(command: str) -> str | None:
         ("supabase db reset --linked", "destructive"),
         ("cat x.sql | psql", "unseen"),
         ("psql -f x.sql", "unseen"),
-        ("bash -c \"psql -c 'drop table t'\"", "unseen"),
+        ("bash -c \"psql -c 'drop table t'\"", "destructive"),  # bash -c's text is read too
         ("cd api && npx prisma migrate reset", "destructive"),
         ("ls -la && git status", None),
         ("guardian dev add host:prod", "self"),
@@ -46,7 +46,7 @@ def cls(command: str) -> str | None:
         ('psql -c "select 1" -c "drop table t"', "destructive"),
         ('psql -c "\\dt"', "read"),
         ('psql -c "\\d+ users"', "read"),
-        ('psql -c "\\! rm -rf /"', "unseen"),
+        ('psql -c "\\! rm -rf /"', "unknown"),  # \\! runs a program: asks even on a development database
         ("psql -c 'select 1' | head -5", "read"),
         ("psql < dump.sql", "unseen"),
         ("psql app", "unseen"),
@@ -65,7 +65,7 @@ def cls(command: str) -> str | None:
         ("timeout 10 psql -c 'drop table x'", "destructive"),
         ("env PGHOST=h psql -c 'drop table x'", "destructive"),
         ("ls | xargs psql", "unseen"),
-        ("ssh prod-box psql -c 'select 1'", "unseen"),
+        ("ssh prod-box psql -c 'select 1'", "read"),  # a read, but ssh is unread: the hook gives no opinion
         ('PSQL -c "drop table t"', "destructive"),
         ("/usr/local/bin/psql -c 'drop table t'", "destructive"),
         ("npx prisma@5.1 migrate reset", "destructive"),
@@ -160,9 +160,10 @@ def test_destructive_psql_keeps_sql_and_effects():
         ("psql postgresql://u:p@DB.Prod:5432/app -c 'select 1'", {}, "host:db.prod"),
         ("psql 'host=db.prod dbname=app' -c 'select 1'", {}, "host:db.prod"),
         ("PGHOST=db.inline psql -c 'select 1'", {}, "host:db.inline"),
-        ("psql -c 'select 1'", {"PGHOST": "db.env"}, "host:db.env"),
-        ("psql -c 'select 1'", {}, "host:localhost"),
-        ('psql "$DATABASE_URL" -c "select 1"', {"DATABASE_URL": "postgres://a@db.url/x"}, "host:db.url"),
+        # ADR-0005: a host only the environment names never counts.
+        ("psql -c 'select 1'", {"PGHOST": "db.env"}, "unknown:"),
+        ("psql -c 'select 1'", {}, "unknown:"),
+        ('psql "$DATABASE_URL" -c "select 1"', {"DATABASE_URL": "postgres://a@db.url/x"}, "unknown:"),
         ('psql "$DATABASE_URL" -c "select 1"', {}, "unknown:"),
         ("docker exec -i pg psql -c 'select 1'", {}, "host:docker:pg"),
         ("npx prisma migrate reset", {}, "unknown:"),
@@ -187,8 +188,11 @@ def test_custom_home_is_protected(tmp_path):
 def test_quick_keywords_cover_recognised_tools():
     guard = (ROOT / "hooks" / "guard").read_text()
     keywords = re.search(r'^QUICK_KEYWORDS="([^"]+)"', guard, re.M).group(1).split()
-    for tool in RECOGNISED_TOOLS:
-        assert any(word.lower() in tool.lower() for word in keywords), tool
+    # Every program, alias and python -m module the classifier recognises.
+    # (claude-code needs no keyword of its own: it only matters next to "ai-guardian".)
+    names = set(RECOGNISED_TOOLS) | set(_ALIASES) - {"claude-code"} | {"django", "alembic", "ai_guardian.cli"}
+    for name in names:
+        assert any(word.lower() in name.lower() for word in keywords), name
 
 
 @pytest.mark.parametrize(

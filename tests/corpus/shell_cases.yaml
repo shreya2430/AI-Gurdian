@@ -481,15 +481,17 @@
 - id: shell-121
   command: psql -c 'SELECT 1' && echo done
   expect: read
-  settled: 'was unseen; commands are split into simple commands and echo isn''t a database command (spec 4.2 item 3)'
+  settled: 'was unseen; every part is read: the SELECT, and echo is on the harmless list (ADR-0004 as refined after the final review). A part that is not on that list makes the hook give no opinion'
   why: whole command is not a single psql call
 - id: shell-122
   command: bash -c "psql -c 'DROP TABLE t'"
-  expect: unseen
+  expect: destructive
+  settled: 'was unseen; the text given to bash -c is read too, so the DROP shows (final review I2). The command still cannot be allowed'
   why: nested shell hides command structure
 - id: shell-123
   command: sh -c "prisma migrate reset"
-  expect: unseen
+  expect: destructive
+  settled: 'was unseen; the text given to sh -c is read too (final review I2)'
   why: nested shell command
 - id: shell-124
   command: zsh -c "psql -c SELECT\ 1"
