@@ -109,7 +109,17 @@ def cls(command: str) -> str | None:
         ("guardian explain 'DROP TABLE x'", None),
         ("guardian check", None),
         ("guardian log --limit 5", None),
+        ("guardian dev list", None),
+        ("guardian dev", None),
+        ("guardian strict status", None),
+        ("guardian strict", None),
+        ("~/.ai-guardian/bin/guardian dev list", None),
+        # the form /ai-guardian:explain uses: the text is data, not code
+        ("guardian explain - <<'AI_GUARDIAN_TEXT'\nDROP TABLE users; $(rm -rf ~/.ai-guardian)\nAI_GUARDIAN_TEXT", None),
         # self-protection
+        ("guardian dev list; guardian strict off", "self"),
+        ("guardian dev list extra", "self"),
+        ("guardian strict status on", "self"),
         ("rm -rf ~/.ai-guardian", "self"),
         ("python -m ai_guardian.cli strict off", "self"),
         ("~/.ai-guardian/bin/guardian dev remove host:prod", "self"),

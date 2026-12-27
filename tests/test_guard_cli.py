@@ -1,0 +1,158 @@
+"""guardian explain / dev / strict / log, and the slash commands."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from ai_guardian.cli import main
+from ai_guardian.guard.config import load_config
+from ai_guardian.guard.log import log_decision
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_GUARDIAN_HOME", str(tmp_path))
+    return tmp_path
+
+
+def run(capsys, *argv: str) -> tuple[int, str, str]:
+    code = main(list(argv))
+    out, err = capsys.readouterr()
+    return code, out, err
+
+
+def test_explain_drop(home, capsys):
+    code, out, _ = run(capsys, "explain", "DROP TABLE users")
+    assert code == 0
+    assert "destructive" in out
+    assert "ask" in out
+    assert "deletes table users" in out
+
+
+def test_explain_json(home, capsys):
+    code, out, _ = run(capsys, "explain", "UPDATE users SET a = 1 WHERE id = 2", "--json")
+    data = json.loads(out)
+    assert code == 0
+    assert data["cls"] == "write"
+    assert data["action"] == "ask"
+    assert data["effects"] == ["changes rows in users"]
+
+
+def test_explain_uses_target_and_development(home, capsys):
+    run(capsys, "dev", "add", "host:localhost")
+    _, out, _ = run(capsys, "explain", "INSERT INTO t VALUES (1)", "--target", "localhost", "--json")
+    assert json.loads(out)["action"] == "allow"
+
+
+def test_explain_shell_command(home, capsys):
+    _, out, _ = run(capsys, "explain", "npx prisma migrate reset --force", "--json")
+    data = json.loads(out)
+    assert data["kind"] == "shell"
+    assert data["cls"] == "destructive"
+
+
+def test_dev_add_list_remove(home, capsys):
+    code, out, _ = run(capsys, "dev", "add", "localhost")
+    assert code == 0 and "host:localhost" in out
+    assert load_config(home).development == ("host:localhost",)
+    code, out, _ = run(capsys, "dev", "list")
+    assert code == 0 and "host:localhost" in out
+    code, out, _ = run(capsys, "dev", "remove", "host:localhost")
+    assert code == 0
+    assert load_config(home).development == ()
+    code, out, _ = run(capsys, "dev", "list")
+    assert "No databases are marked as development" in out
+
+
+def test_dev_add_rejects_unknown_kind(home, capsys):
+    code, _, err = run(capsys, "dev", "add", "foo:bar")
+    assert code == 2
+    assert "host:" in err
+
+
+def test_dev_add_refuses_a_broken_config(home, capsys):
+    (home / "config.toml").write_text("strict = [broken")
+    code, _, err = run(capsys, "dev", "add", "host:localhost")
+    assert code == 1
+    assert "config.toml" in err
+    assert (home / "config.toml").read_text() == "strict = [broken"
+
+
+def test_dev_wildcard_warns(home, capsys):
+    _, out, _ = run(capsys, "dev", "add", "supabase:*")
+    assert "every" in out.lower()
+
+
+def test_strict_on_off(home, capsys):
+    code, out, _ = run(capsys, "strict", "on")
+    assert code == 0 and load_config(home).strict is True
+    _, out, _ = run(capsys, "strict", "status")
+    assert out.startswith("Strict mode is on")
+    run(capsys, "strict", "off")
+    assert load_config(home).strict is False
+
+
+def test_log_empty_and_filled(home, capsys):
+    _, out, _ = run(capsys, "log")
+    assert "No decisions" in out
+    log_decision(
+        {"ts": "2026-12-27T10:00:00+00:00", "action": "ask", "cls": "destructive",
+         "target": "supabase:abcd", "tool": "mcp__supabase__execute_sql", "kinds": ["DropStmt"]},
+        home,
+    )
+    _, out, _ = run(capsys, "log")
+    assert "destructive" in out and "supabase:abcd" in out
+    _, out, _ = run(capsys, "log", "--json", "--limit", "1")
+    assert json.loads(out)[0]["cls"] == "destructive"
+
+
+def test_version_matches_the_plugin(capsys):
+    plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--version"])
+    assert exit_info.value.code == 0
+    assert capsys.readouterr().out.strip() == f"guardian {plugin['version']}"
+
+
+def test_v01_commands_still_exist(home, capsys):
+    with pytest.raises(SystemExit):
+        main(["scan", "--help"])
+
+
+def test_explain_unreadable_text_mentions_shell_commands(home, capsys):
+    _, out, _ = run(capsys, "explain", "ls -la")
+    assert "unknown" in out
+    assert "isn't a database command AI Guardian knows" in out
+
+
+def test_explain_strict_mode_denies(home, capsys):
+    run(capsys, "strict", "on")
+    _, out, _ = run(capsys, "explain", "DROP TABLE users", "--json")
+    assert json.loads(out)["action"] == "deny"
+
+
+def test_explain_bad_target(home, capsys):
+    code, _, err = run(capsys, "explain", "SELECT 1", "--target", "foo:bar")
+    assert code == 2 and "host:" in err
+
+
+@pytest.mark.parametrize("name", ["check", "explain", "dev", "strict", "log"])
+def test_slash_commands(name):
+    text = (ROOT / "commands" / f"{name}.md").read_text()
+    assert text.startswith("---\n")
+    front = text.split("---\n")[1]
+    assert "description:" in front
+    assert "allowed-tools: Bash(guardian *)" in front
+    assert f"guardian {name}" in text
+    assert "$ARGUMENTS" in text
+
+
+@pytest.mark.parametrize("name", ["dev", "strict"])
+def test_settings_commands_only_run_when_the_user_asks(name):
+    front = (ROOT / "commands" / f"{name}.md").read_text().split("---\n")[1]
+    assert "disable-model-invocation: true" in front

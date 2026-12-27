@@ -384,8 +384,14 @@ def _unwrap(words: list[str], assigns: dict[str, str]) -> tuple[list[str], str |
 # Programs
 
 
+# Settings subcommands that only show the settings: no approval needed.
+_GUARDIAN_READ_ONLY = (["dev"], ["dev", "list"], ["strict"], ["strict", "status"])
+
+
 def _guardian(args: list[str]) -> _Found | None:
     commands = [word for word in args if not word.startswith("-")]
+    if [word.lower() for word in commands] in _GUARDIAN_READ_ONLY:
+        return None
     if commands and commands[0].lower() in ("dev", "strict", "config"):
         shown = " ".join(["guardian", *args])[:120]
         return _Found("self", UNKNOWN_TARGET, (f"changes AI Guardian's settings ({shown})",))

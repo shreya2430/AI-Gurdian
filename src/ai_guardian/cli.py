@@ -8,6 +8,7 @@ from . import __version__
 from .cisco import scan_snapshot
 from .configure import configure, uninstall
 from .discovery import discover
+from .guard import commands as guard_commands
 from .inventory import inventory
 from .policy import load_policy, make_policy
 from .proxy import run_proxy
@@ -20,8 +21,14 @@ def write_json(path, data):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="guardian", description="Local AI integration review")
+    parser = argparse.ArgumentParser(
+        prog="guardian",
+        description="AI Guardian: stops coding agents from wrecking your Postgres database,"
+        " and reviews local AI integrations.",
+    )
+    parser.add_argument("--version", action="version", version=f"guardian {__version__}")
     sub = parser.add_subparsers(dest="action", required=True)
+    guard_commands.add_parsers(sub)
     p = sub.add_parser("scan", help="Review a local configuration, skill or plugin directory")
     p.add_argument("target", type=Path)
     p.add_argument("--report", type=Path, default=Path("guardian-report.html"))
@@ -60,6 +67,8 @@ def main(argv=None):
     p.add_argument("--config", type=Path, required=True)
     p.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
+    if args.action in guard_commands.ACTIONS:
+        return guard_commands.run(args)
     command = getattr(args, "command", [])
     if command and command[0] == "--":
         command = command[1:]

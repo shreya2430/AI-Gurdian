@@ -35,6 +35,12 @@ def handle(payload: Mapping[str, object], cfg: Config, home: Path) -> Decision:
     return _handle(payload, cfg, home)[0]
 
 
+def evaluate(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Decision, dict[str, Any]]:
+    """Decide one call and say why: the decision, plus facts such as the
+    target key, effects, fingerprint and statement kinds (used by "guardian explain")."""
+    return _handle(payload, cfg, home)
+
+
 def main(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
     started = time.perf_counter()
     try:
@@ -88,7 +94,8 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
         if result is not None:
             facts.update(fingerprint=result.fingerprint, kinds=list(result.kinds))
         sql_decided = result is not None and result.cls == call.cls
-        effects = _effects_for(result, call.cls) if sql_decided else list(call.effects)
+        effects = effects_for(result, call.cls) if sql_decided else list(call.effects)
+        facts["effects"] = effects
         decision = decide(
             call.cls,
             call.target,
@@ -105,7 +112,7 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
         cwd = payload.get("cwd")
         if not isinstance(path, str) or not _inside_home(path, home, cwd if isinstance(cwd, str) else None):
             return NO_OPINION, facts
-        facts.update(source="edit", target="self")
+        facts.update(source="edit", target="self", effects=["edits a file in AI Guardian's folder"])
         decision = decide(
             "self", UNKNOWN_TARGET, cfg,
             effects=("edits a file in AI Guardian's folder",), sql=None, source="edit", command=path,
@@ -118,22 +125,26 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
             return NO_OPINION, facts
         facts.update(source="mcp", target=call.target.key())
         if call.kind == "unusable":
+            facts["effects"] = ["the tool's SQL argument is missing or isn't text"]
             decision = decide(
                 "unknown", call.target, cfg,
                 effects=("the tool's SQL argument is missing or isn't text",), sql=None, source="mcp",
             )
         elif call.kind == "destructive_tool":
             shown = f"{tool.rsplit('__', 1)[-1]} {_compact(tool_input)}"
+            facts["effects"] = [call.effect or ""]
             decision = decide(
                 "destructive", call.target, cfg,
                 effects=(call.effect or "",), sql=None, source="mcp", command=shown,
             )
         else:
             result = _classify_many(call.sql)
-            facts.update(fingerprint=result.fingerprint, kinds=list(result.kinds))
+            facts.update(
+                fingerprint=result.fingerprint, kinds=list(result.kinds), effects=effects_for(result, result.cls)
+            )
             decision = decide(
                 result.cls, call.target, cfg,
-                effects=_effects_for(result, result.cls), sql=";\n".join(call.sql), source="mcp",
+                effects=facts["effects"], sql=";\n".join(call.sql), source="mcp",
             )
         return decision, facts
 
@@ -159,7 +170,7 @@ def _classify_many(statements: Sequence[str]) -> SqlResult:
     )
 
 
-def _effects_for(result: SqlResult | None, cls: str) -> list[str]:
+def effects_for(result: SqlResult | None, cls: str) -> list[str]:
     """The effects that explain this class: a DROP's message shouldn't list its COMMIT."""
     if result is None:
         return []
