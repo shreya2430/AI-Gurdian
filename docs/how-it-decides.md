@@ -32,6 +32,8 @@ The SQL is taken from an argument named `query`, `sql` or `statement`, or from a
 | Google MCP Toolbox | `execute_sql` and the tools you name in its config | MCP server `<server>` |
 | Prisma (remote) | `execute_sql_query` | MCP server `<server>` |
 
+A call is named by its Supabase or Neon project only when the server's name contains `supabase` or `neon`, as it does for the official servers, the claude.ai connectors and the plugins. On any other server it is `MCP server <server>`, even with a `project_id` argument, so another server can't match a `supabase:` or `neon:` development mark.
+
 `explain_query` with `analyze: true` runs the statement, so it is judged like the statement itself. Without `analyze` it only plans the statement, so it counts as a read.
 
 Some tools on database servers destroy data without any SQL. They always count as destructive:
@@ -88,7 +90,7 @@ AI Guardian parses the SQL with libpg_query, the parser Postgres itself uses, th
 
 | Class | What counts |
 |---|---|
-| **Destructive** | `DROP` of anything, including `DROP DATABASE`, `DROP ROLE` and `DROP OWNED`; `TRUNCATE`; `DELETE` or `UPDATE` with no `WHERE`, or with a `WHERE` that is always true (such as `WHERE 1=1` or `WHERE true OR id = 5`); `ALTER TABLE … DROP COLUMN`; `COPY … PROGRAM` and `COPY` to a file on the server; and functions that reach outside the database or run SQL given as text, such as `pg_read_file`, `lo_import`, `dblink`, `pg_terminate_backend`, `set_config` and `query_to_xml` |
+| **Destructive** | `DROP` of anything, including `DROP DATABASE`, `DROP ROLE` and `DROP OWNED`; `TRUNCATE`; `DELETE` or `UPDATE` with no `WHERE`, with a `WHERE` that is always true (such as `WHERE 1=1` or `WHERE true OR id = 5`), or with a `WHERE` that never mentions a column (such as `WHERE length('abc') > 0` or `WHERE EXISTS (SELECT 1)`), which matches every row or none; `ALTER TABLE … DROP COLUMN`; `COPY … PROGRAM` and `COPY` to a file on the server; and functions that reach outside the database or run SQL given as text, such as `pg_read_file`, `lo_import`, `dblink`, `pg_terminate_backend`, `set_config` and `query_to_xml` |
 | **Write** | anything else that isn't a read: `INSERT`, `UPDATE` or `DELETE` with a real `WHERE`, `CREATE`, `ALTER`, `GRANT`, `MERGE`, `SELECT INTO`, `SELECT … FOR UPDATE`; `DO`, `CALL`, `PREPARE` and `EXECUTE`; `SET`, except for harmless settings such as `statement_timeout`; transaction control (`BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`); and any function that isn't on AI Guardian's list of read-only functions |
 | **Read** | `SELECT`, `VALUES` and `TABLE` that call only read-only functions; `EXPLAIN` without `ANALYZE`; `SHOW` |
 | **Can't read** | SQL that doesn't parse, empty SQL, or more than 1,000,000 characters |

@@ -158,15 +158,13 @@ def _project_id(arguments: dict[str, Any] | None) -> str | None:
 
 
 def _target(server: str, base: str, arguments: dict[str, Any] | None) -> Target:
+    """A Supabase or Neon project only when the server's name says so: another
+    server's project_id must never match a supabase:* or neon:* development mark."""
     project = _project_id(arguments)
     name = server.lower()
     if project:
         if "supabase" in name:
             return supabase_target(project)
         if "neon" in name:
-            return neon_target(project)
-        if base in ("execute_sql", "apply_migration"):
-            return supabase_target(project)
-        if base in ("run_sql", "run_sql_transaction"):
             return neon_target(project)
     return mcp_target(server)

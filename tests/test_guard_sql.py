@@ -287,7 +287,6 @@ def test_more_always_true_wheres_are_destructive(sql):
 @pytest.mark.parametrize(
     "sql",
     [
-        "DELETE FROM users WHERE 1 / 0 = 1",
         "DELETE FROM users WHERE 7 / 2 = 3.5",
         "DELETE FROM users WHERE id IS TRUE",
         "DELETE FROM users WHERE coalesce(active, true)",
@@ -297,3 +296,50 @@ def test_more_always_true_wheres_are_destructive(sql):
 )
 def test_row_dependent_or_false_wheres_stay_writes(sql):
     assert classify_sql(sql).cls == "write"
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "length('abc') > 0",  # Codex's review: a function of constants is still row-independent
+        "now() > '2000-01-01'",
+        "EXISTS (SELECT 1)",
+        "(SELECT count(*) FROM pg_class) > 0",
+        "$1",
+        "random() < 2",
+    ],
+)
+def test_where_that_never_looks_at_a_column_is_every_row(where):
+    """A WHERE with no column in it can't pick rows: it matches every row or none."""
+    assert classify_sql(f"DELETE FROM a WHERE {where}").cls == D
+    assert classify_sql(f"UPDATE a SET x = 1 WHERE {where}").cls == D
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        "id IN (SELECT user_id FROM banned)",
+        "EXISTS (SELECT 1 FROM banned b WHERE b.user_id = a.id)",
+        "CURRENT OF my_cursor",
+        "lower(email) = 'x@example.test'",
+        "1 = 2",
+        "false",
+    ],
+)
+def test_where_that_looks_at_rows_or_is_false_stays_write(where):
+    assert classify_sql(f"DELETE FROM a WHERE {where}").cls == W
+
+
+def test_row_independent_where_says_so():
+    def texts(sql):
+        return [effect.text for effect in classify_sql(sql).effects]
+
+    assert texts("DELETE FROM a WHERE length('abc') > 0") == ["can delete every row in a: its WHERE doesn't look at the rows"]
+    assert texts("UPDATE a SET x = 1 WHERE now() > '2000-01-01'") == ["can change every row in a: its WHERE doesn't look at the rows"]
+    assert texts("DELETE FROM a WHERE true") == ["deletes every row in a"]
+
+
+def test_division_by_zero_where_is_not_folded():
+    """1 / 0 can't be folded (PostgreSQL raises an error), and the WHERE names no
+    column, so it counts as possibly every row. It must not crash."""
+    assert classify_sql("DELETE FROM users WHERE 1 / 0 = 1").cls == "destructive"

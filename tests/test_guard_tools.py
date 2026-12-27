@@ -145,3 +145,14 @@ def test_custom_sql_tool_may_take_a_list():
     cfg = Config(sql_tools=(SqlToolRule("mcp__x__batch", "stmts"),))
     call = inspect_tool_call("mcp__x__batch", {"stmts": ["select 1", "drop table t"]}, cfg)
     assert call.sql == ("select 1", "drop table t")
+
+
+@pytest.mark.parametrize("name", ["mcp__internal__execute_sql", "mcp__internal__apply_migration"])
+def test_project_id_alone_does_not_make_a_supabase_target(name):
+    call = inspect_tool_call(name, {"project_id": "prod", "query": "select 1"}, CFG)
+    assert call.target.key() == "mcp:internal"
+
+
+def test_project_id_alone_does_not_make_a_neon_target():
+    call = inspect_tool_call("mcp__internal__run_sql", {"project_id": "prod", "sql": "select 1"}, CFG)
+    assert call.target.key() == "mcp:internal"

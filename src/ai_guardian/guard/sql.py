@@ -246,15 +246,21 @@ class _Walk:
 
     def _DeleteStmt(self, fields: Node, parent: str) -> None:
         rel = _relname(fields.get("relation"))
-        if _matches_every_row(fields.get("whereClause")):
+        scope = _row_scope(fields.get("whereClause"))
+        if scope == "every":
             self.bump("destructive", f"deletes every row in {rel}")
+        elif scope == "unlooked":
+            self.bump("destructive", f"can delete every row in {rel}: its WHERE doesn't look at the rows")
         else:
             self.bump("write", f"deletes rows from {rel}")
 
     def _UpdateStmt(self, fields: Node, parent: str) -> None:
         rel = _relname(fields.get("relation"))
-        if _matches_every_row(fields.get("whereClause")):
+        scope = _row_scope(fields.get("whereClause"))
+        if scope == "every":
             self.bump("destructive", f"changes every row in {rel}")
+        elif scope == "unlooked":
+            self.bump("destructive", f"can change every row in {rel}: its WHERE doesn't look at the rows")
         else:
             self.bump("write", f"changes rows in {rel}")
 
@@ -609,10 +615,35 @@ def _truth(node: Any) -> bool | None:
     return None
 
 
-def _matches_every_row(where: Any) -> bool:
+def _row_scope(where: Any) -> Literal["every", "unlooked", "some"]:
+    """Which rows a DELETE or UPDATE touches.
+
+    "every": no WHERE, or one that is always true. "unlooked": a WHERE that
+    never mentions a column, so it matches every row or none, and AI Guardian
+    can't tell which (length('abc') > 0, EXISTS (SELECT 1)). "some": anything
+    that looks at the rows, or that is provably false.
+    """
     if where is None:
-        return True
+        return "every"
     try:
-        return _truth(where) is True
+        truth = _truth(where)
     except RecursionError:  # absurdly deep nesting: treat it as row-dependent (still asks)
-        return False
+        return "some"
+    if truth is not None:
+        return "every" if truth else "some"
+    return "some" if _looks_at_rows(where) else "unlooked"
+
+
+def _looks_at_rows(where: Any) -> bool:
+    """True when a condition mentions a column anywhere, subqueries included,
+    or is WHERE CURRENT OF a cursor. Walks without recursion."""
+    stack = [where]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if "ColumnRef" in node or "CurrentOfExpr" in node:
+                return True
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return False

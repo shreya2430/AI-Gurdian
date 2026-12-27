@@ -315,3 +315,23 @@ def test_bad_config_still_asks_writes(tmp_path):
 def test_mcp_target_label_in_messages(tmp_path):
     decision = handle(payload("mcp__dbhub__execute_sql", {"query": "DELETE FROM a WHERE id = 1"}), Config(), tmp_path)
     assert decision.reason.startswith(f"AI Guardian: changes data on {mcp_target('dbhub').label}")
+
+
+def test_row_independent_where_is_destructive_end_to_end(tmp_path):
+    """Codex's review: a constant predicate must not slip past strict mode or a development mark."""
+    sql = "DELETE FROM users WHERE length('abc') > 0"
+    assert handle(sql_payload(sql), Config(strict=True), tmp_path).action == "deny"
+    assert handle(sql_payload(sql), Config(development=("supabase:abcd",)), tmp_path).action == "ask"
+
+
+@pytest.mark.parametrize(
+    ("tool", "argument"),
+    [("mcp__internal__execute_sql", "query"), ("mcp__internal__run_sql", "sql")],
+)
+def test_project_id_on_another_server_is_not_supabase_or_neon(tmp_path, tool, argument):
+    """Codex's review: an unrelated server's project_id must not match a supabase:*/neon:* mark."""
+    data = payload(tool, {argument: "UPDATE users SET role = 'admin' WHERE id = 7", "project_id": "prod"})
+    cfg = Config(development=("supabase:*", "neon:*"))
+    decision = handle(data, cfg, tmp_path)
+    assert decision.action == "ask"
+    assert "MCP server internal" in decision.reason
