@@ -70,3 +70,23 @@ This was a throwaway test. Its script lives outside the repo and is not product 
 - Only constant conditions (`true`, `1 = 1`) are detected as always true. `WHERE id > 0` would ask, not deny.
 - The prototype treated `BEGIN` and `COMMIT` as harmless. The agreed rule (ADR-0003) makes them ask.
 - Hook latency has to be measured again inside Claude Code.
+
+## Experiments: how Claude Code treats a hook's `ask` (27 December 2026)
+
+**Setup.** Claude Code 2.1.358 ran headless (`claude -p`, Haiku) from an empty folder with `--setting-sources project,local --strict-mcp-config`, so the owner's own hooks and plugins did not load. A throwaway plugin hook returned `ask` for any Bash command containing a marker, and the prompt asked Claude to run `echo <marker>`.
+
+| Run | Permission mode | Allow rule `Bash(echo *)` | Hook said | Result |
+|---|---|---|---|---|
+| A | default | no | ask | refused; Claude saw the hook's reason |
+| B2 | default | yes | ask | **refused**: the allow rule did not override the hook |
+| E2 | default | yes | nothing | ran (control) |
+| D2 | dontAsk | yes | ask | refused |
+| C, G | bypassPermissions | no | ask | **refused, not run** |
+| H | auto | no | ask | refused |
+| I | acceptEdits | no | ask | refused |
+
+**Hook input fields:** `context_window`, `cwd`, `effort`, `hook_event_name`, `model`, `permission_mode`, `prompt_id`, `session_id`, `tool_input`, `tool_name`, `tool_use_id` and `transcript_path`. There is no `mcp_server` field. `CLAUDE_PLUGIN_DATA` was set (to `<config dir>/plugins/data/<plugin>-inline` for `--plugin-dir`).
+
+**Not shown:** a `PermissionRequest` hook passed with `--settings` never fired. The runs therefore can't confirm whether an attended `bypassPermissions` session shows a prompt, but none of them let an unanswered `ask` run.
+
+**Conclusion:** an unanswered hook `ask` is never silently run, in any mode tested, even with an allow rule in place.

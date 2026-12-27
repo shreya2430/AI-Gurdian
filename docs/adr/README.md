@@ -12,6 +12,8 @@ Each record captures one decision: its context, what we decided and the conseque
 | [0006](0006-python-pglast-hook-runtime.md) | Python and pglast for the v1 hook, after a packaging check | Proposed |
 | [0007](0007-fail-closed-show-sql-log-safely.md) | Fail closed, show the SQL, log without secrets | Proposed |
 | [0008](0008-docs-in-repo-work-in-jira.md) | The repo holds the docs; Jira tracks the work | Proposed, waiting on the owner |
+| [0009](0009-agent-cannot-loosen-guardian.md) | The agent cannot loosen AI Guardian without asking | Proposed |
+| [0010](0010-ask-in-every-mode.md) | Ask in every permission mode; only strict mode denies | Proposed (supersedes part of 0003) |
 
 ## Template
 
