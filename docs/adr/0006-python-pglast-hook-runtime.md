@@ -42,5 +42,5 @@ Revisit this decision if the packaging check fails.
   - database call (psql, MCP SQL tool): median 39–40 ms, which is mostly Python start-up;
   - call with no database keyword: median 14–19 ms (no Python started);
   - a bare `import pglast` in the runtime: about 40 ms.
-  - The numbers with the full checker are added when it lands.
+  - with the full checker (Task 6): database call median 78–82 ms (p95 83–90 ms). About 20 ms is Python start-up and about 18 ms is importing pglast; the check itself takes about 1 ms.
 - **Linux** is not checked yet. Windows is not supported.

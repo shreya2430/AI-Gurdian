@@ -18,7 +18,6 @@ from __future__ import annotations
 import fnmatch
 import json
 import os
-import tempfile
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -94,6 +93,8 @@ def load_config(home: Path | None = None) -> Config:
 
 
 def save_config(cfg: Config, home: Path | None = None) -> Path:
+    import tempfile  # only needed when saving; keeps the hook's start-up fast
+
     home = home or guardian_home()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(home, 0o700)
