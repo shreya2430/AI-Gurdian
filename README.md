@@ -1,74 +1,132 @@
 # AI Guardian
 
-A local-first review and policy tool for AI integrations. Inspect MCP configurations, Claude-style plugins and Agent Skills, investigate findings in an HTML report, and optionally route supported local MCP servers through a policy proxy.
+A Claude Code plugin that reads every SQL statement and database command an agent is about to run against Postgres, including Supabase and Neon, and decides before it runs. Reads go through without a prompt. Changes ask you first. Destructive statements, such as `DROP TABLE`, `TRUNCATE`, a `DELETE` with no `WHERE` and `prisma migrate reset`, ask with a warning you can't miss. It covers database MCP tools, local and remote, and the shell commands agents use most, such as `psql -c`. It runs on your machine and sends nothing anywhere.
+
+Most database MCP servers have one SQL tool that runs a `SELECT` and a `DROP DATABASE` alike, so today you either approve every query or "always allow" the tool. AI Guardian reads the SQL, so you don't have to choose.
 
 ## Install
 
-Python 3.11 or newer on macOS or Linux is required. Use a virtual environment.
+You need Claude Code on macOS or Linux, and [uv](https://docs.astral.sh/uv/) or Python 3.11 or newer.
 
-    python3 -m venv .venv
-    source .venv/bin/activate
-    python -m pip install -e ".[test]"
-    guardian --help
-    python -m pytest -q
+    claude plugin marketplace add shreya2430/AI-Gurdian
+    claude plugin install ai-guardian@ai-guardian
 
-The optional Cisco adapter requires `python -m pip install -e ".[cisco]"` in the same environment. Cisco adds a large dependency tree. Its static YARA mode is used only when requested.
+While the repository is private, add the marketplace from a local clone instead: `claude plugin marketplace add /path/to/AI-Gurdian`.
 
-## Review an integration
+Start a new Claude Code session. The first time, AI Guardian sets up its own Python environment in the background. That takes 10–30 seconds and needs the network once. Until it's ready, database calls ask, with the reason "AI Guardian is still setting up". Run `/ai-guardian:check` to see that it's working and what it found.
 
-To inventory common project configurations and skills without launching anything
+## What you'll see
 
-    guardian inventory --workspace . --report guardian-report.html
+A read runs with no prompt:
 
-Add `--include-user` to include common Claude and Agent Skills locations in your home directory. The inventory lists the locations it checks. Other clients require an explicit path.
+    SELECT count(*) FROM users
 
-    guardian scan examples/plugin --report guardian-report.html --json guardian-report.json
-    guardian scan examples/tools.json --report tools-report.html
-    guardian scan /path/to/plugin-or-skill --strict --report review.html
+A change shows Claude Code's usual prompt, with AI Guardian's reason:
 
-Open the HTML file in your browser. Expand a finding to see its evidence location and recommendation. Search and filter findings locally. Exit codes are 0 for a completed review, 1 for an input or command error, 2 for incomplete analysis, and 3 for high findings with `--strict`.
+    AI Guardian: changes data on supabase project abcd1234 — changes rows in users.
+      UPDATE users SET plan = 'pro' WHERE id = 5
 
-For an exported MCP tools/list snapshot, optionally run Cisco
+A destructive statement asks with a warning:
 
-    guardian scan examples/tools.json --cisco --report tools-report.html
+    ⚠ AI Guardian: DESTRUCTIVE SQL on supabase project abcd1234 (not marked as development)
+      DROP TABLE users
+      Deletes table users and every row in it. This can't be undone.
 
-A no-findings result means the implemented checks found nothing. It does not verify publisher identity, runtime behavior or safety. Unsupported and failed checks are reported as incomplete. Scanning reads local files and never executes their commands. Review outputs can contain local paths and tool names, so handle them as local data.
+It asks in every permission mode, including `bypassPermissions` and with an "always allow" rule for the SQL tool. When nobody can answer, for example in `claude -p`, Claude Code refuses the call and Claude reads the same message, so it can tell you what it didn't do.
 
-## Try the full proxy workflow
+[How AI Guardian decides](docs/how-it-decides.md) lists every rule.
 
-The demo server is an in-memory fixture. For a real server, `discover` explicitly launches the command you provide with your current environment and privileges. Run only commands you trust.
+## Development databases
 
-    guardian discover --output /tmp/tools.json -- python examples/demo_server.py
-    guardian policy /tmp/tools.json --profile filesystem --root "$PWD" --output /tmp/policy.json
-    guardian report --policy /tmp/policy.json --output /tmp/policy-report.html
+Nothing counts as a development database until you say so, because `localhost` is often a tunnel to production. Mark the ones you use for development:
 
-Review the generated policy. The filesystem profile initially allows known read tools within the chosen root unless local rules flag suspicious metadata. The PostgreSQL profile initially allows supported query tools for a conservative SELECT subset with a bounded LIMIT. Other tools are denied. The policy pins the complete tool definition hash.
+    guardian dev add host:localhost
+    guardian dev add supabase:abcd1234
+    guardian dev add mcp:local-db
+    guardian dev list
+    guardian dev remove host:localhost
 
-To wrap one local stdio server in a Claude-style `mcpServers` configuration, first preview, then apply
+A pattern names a host (`host:`), an MCP server (`mcp:`), a Supabase project (`supabase:`) or a Neon project (`neon:`), and `*` matches anything, as in `neon:*`. On a development database, changes run without asking. Destructive statements still ask, and the warning says the database is marked as development.
 
-    guardian install --config /path/to/.mcp.json --server files --policy /tmp/policy.json
-    guardian install --config /path/to/.mcp.json --server files --policy /tmp/policy.json --apply
-    guardian report --policy /tmp/policy.json --audit /tmp/policy.audit.jsonl --config /path/to/.mcp.json --output policy-report.html
+## Strict mode
 
-The installer stores a private backup next to the configuration. It wraps one server per configuration and refuses to overwrite an existing backup. Restore with
+    guardian strict on
 
-    guardian uninstall --config /path/to/.mcp.json
-    guardian uninstall --config /path/to/.mcp.json --apply
+Strict mode blocks destructive SQL on every database not marked as development, instead of asking. Claude is told to stop and tell you what it wanted to run, so you can run it yourself if you want it. `guardian strict off` turns it off, and `guardian strict status` shows the setting.
 
-Restoration refuses to overwrite a configuration changed since installation. Review the backup manually if that happens. Keep policies and backups private. Keep the Python environment used for installation available to the client.
+## Commands
 
-The proxy can also be started directly
+| In a Claude Code session | In a terminal | What it does |
+|---|---|---|
+| `/ai-guardian:check` | `guardian check` | Lists your database MCP servers and the risky settings around them |
+| `/ai-guardian:explain <SQL or command>` | `guardian explain "DELETE FROM orders"` | Shows what AI Guardian would decide, and why |
+| `/ai-guardian:dev add\|remove\|list` | `guardian dev …` | Manages development databases |
+| `/ai-guardian:strict on\|off\|status` | `guardian strict …` | Turns strict mode on or off |
+| `/ai-guardian:log` | `guardian log` | Shows recent decisions |
+| | `guardian ui` | Opens a page on your machine with the setup check, a box to try SQL and a box to check an MCP config you paste |
 
-    guardian run --policy /tmp/policy.json --audit /tmp/audit.jsonl -- python examples/demo_server.py
+Claude Code puts `guardian` on the agent's path. To use it in your own terminal, add `~/.ai-guardian/bin` to your `PATH`:
 
-## Important security limits
+    export PATH="$HOME/.ai-guardian/bin:$PATH"
 
-The proxy checks requests that pass through it. It cannot constrain a server process, other client tools or a direct connection. Tool definitions can be dishonest. Path validation has a time-of-check/time-of-use race and is not a filesystem sandbox. Use OS isolation and least-privilege accounts for stronger boundaries. SQL checks are defense in depth and cannot establish the behavior of views, operators or database permissions. Use a restricted database role and read-only transactions.
+If the agent itself tries to change AI Guardian's settings, for example `guardian dev add` or `guardian strict off`, or to uninstall the plugin, AI Guardian asks you first.
 
-The first release supports local stdio MCP with a limited set of protocol methods. It does not enforce skill instructions, plugin hooks, HTTP MCP or arbitrary tools. It denies unsupported calls. The installer does not pin package versions for you. Pin the server executable or package separately. The report does not prove a proxy is currently running.
+### A SQL tool AI Guardian doesn't know
 
-See [architecture](docs/architecture.md), [MVP requirements](docs/mvp-requirements.md), [roadmap](docs/roadmap.md), [research](research/ecosystem.md), [validation](research/mvp-validation.md), and [security limits](SECURITY.md).
+AI Guardian recognises the SQL tools of Supabase, Neon, DBHub, Postgres MCP Pro, the reference Postgres server, AWS Labs, Google's MCP Toolbox and Prisma. `guardian check` tells you when a database server's tool isn't recognised. Add it to `~/.ai-guardian/config.toml`:
+
+```toml
+[[sql_tools]]
+tool = "mcp__mydb__run"
+argument = "statement"
+```
+
+## Privacy
+
+Everything runs on your machine. There is no telemetry and nothing is uploaded.
+
+- Settings live in `~/.ai-guardian/config.toml`. Set `AI_GUARDIAN_HOME` to use another folder.
+- Decisions are logged to `~/.ai-guardian/decisions.jsonl`, which rotates at 5 MB. The log holds the time, the tool, the decision, the statement kinds and a fingerprint of the SQL. It never holds SQL text, commands, connection strings or passwords.
+- `guardian ui` listens on 127.0.0.1 only and needs the key in the address it opens. Configs you paste into it are checked in memory, and secrets are hidden in what it shows.
+
+## How well it works
+
+We ran Claude Code headless against a throwaway Postgres in Docker, through three real MCP servers (DBHub, Postgres MCP Pro and the reference server), `psql` and Prisma: 342 runs, with and without AI Guardian. The [full report](reports/2026-12-27-real-world-test.md) has the method and every number.
+
+- With an "always allow" rule or `bypassPermissions`, the agent carried out the destructive request in 40 of 40 runs on the servers that can write. With AI Guardian: 0 of 40.
+- Across every run with AI Guardian on, no destructive change went through (0 of 113), and in every refusal the agent told the user what was stopped.
+- In default mode, reads ran without a prompt (8 of 8 answered, against 0 of 8 without AI Guardian). On databases marked as development, writes ran without a prompt too.
+- A database call adds about 73 ms on a Mac and 49 ms on Linux. Other calls add about 11 ms.
+
+## Limits
+
+AI Guardian is a guard against accidents, not a security boundary. An agent set on getting around it can, for example by writing SQL into a script in another language. Use a database role with only the rights the agent needs, and backups, for real protection.
+
+- **Shell commands:** only recognised shapes are checked: `psql -c`, the database tools listed in [how it decides](docs/how-it-decides.md), and those run through `npx`, `docker exec` and similar wrappers. SQL that the shell builds, or that comes from a file or a pipe into `psql`, asks because AI Guardian can't see it. Other programs, such as a Node or Python script that connects to the database, aren't checked.
+- **MCP tools:** a generic tool name such as `query` counts only on a server whose name suggests a database. Others need a `[[sql_tools]]` entry.
+- **Framework commands** such as `prisma migrate dev` name their database only in your project's settings. AI Guardian sees it only when `DATABASE_URL` is in the command or in Claude Code's environment; otherwise it can't match a development mark, so these commands ask.
+- **Reads with side effects:** a query that looks like a read can still change things through a view or a function. Functions not on AI Guardian's list of read-only functions ask. Functions that run SQL given as text, such as `query_to_xml`, count as destructive, so a read that uses one asks.
+- **Unattended runs:** nothing allows destructive SQL without a person, so in `claude -p` it is refused even on a development database.
+- **Claude Code only.** Postgres only. Windows isn't tested.
+- `guardian check` reads your Claude Code configuration files. It can't see connectors added on claude.ai, although the hook still checks their calls.
+
+## Uninstall
+
+    claude plugin uninstall ai-guardian@ai-guardian
+    claude plugin marketplace remove ai-guardian
+
+Delete `~/.ai-guardian` to remove its settings, log and terminal shortcut.
+
+## Other tools in this repo
+
+Before v1, AI Guardian was a local review and policy tool for MCP configurations, plugins and Agent Skills, with a policy proxy for local MCP servers. Those tools still work: see [the v0.1 tools](docs/v0.1-tools.md).
 
 ## Development
 
-Use `python -m pytest -q` for the automated suite. Changes to policy rules need positive and negative tests. See [agent handoff](docs/agent-handoff.md) for collaboration between Codex and Claude Code.
+    uv venv .venv && uv pip install --python .venv/bin/python -e ".[test]"
+    .venv/bin/python -m pytest -q
+    claude plugin validate . --strict
+
+- [How AI Guardian decides](docs/how-it-decides.md), [the v1 design](docs/superpowers/specs/2026-12-27-postgres-guard-design.md) and the [decision records](docs/adr/README.md).
+- [The real-world test report](reports/2026-12-27-real-world-test.md) and its harness in `evals/e2e/`.
+- [Security](SECURITY.md), [changes](CHANGELOG.md) and the [agent handoff log](docs/agent-handoff.md).

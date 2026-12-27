@@ -3,7 +3,7 @@
 Codex and Claude Code share this repository. Each session reads its own chat history, so record decisions and work here.
 
 ## Current state
-The local MVP is implemented. Review the README, architecture, security limits and research validation before making changes.
+v1, the Postgres guard plugin, is built on the branch `feat/postgres-guard-v1` and waits for the owner's review; it isn't merged. Start with the [README](../README.md), [how it decides](how-it-decides.md), the [design](superpowers/specs/2026-12-27-postgres-guard-design.md) and the [real-world test report](../reports/2026-12-27-real-world-test.md). The v0.1 review and proxy tools still work; see [the v0.1 tools](v0.1-tools.md).
 
 ## Review assignments
 Ask one assistant to review a specific module or test suite while the other works on separate files. Avoid simultaneous edits to the same file. Record findings with file paths, reproduction steps and test results.

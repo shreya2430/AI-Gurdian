@@ -15,6 +15,8 @@ Each record captures one decision: its context, what we decided and the conseque
 | [0009](0009-agent-cannot-loosen-guardian.md) | The agent cannot loosen AI Guardian without asking | Proposed |
 | [0010](0010-ask-in-every-mode.md) | Ask in every permission mode; only strict mode denies | Proposed (supersedes part of 0003) |
 
+v1 was built on all ten, including the Proposed ones, so that the owner could review working software. Waiting on the owner: 0004, 0006 (its packaging check passed on macOS and Linux), 0007, 0008, 0009 and 0010. [How AI Guardian decides](../how-it-decides.md) describes the result in user terms.
+
 ## Template
 
 ```markdown

@@ -43,4 +43,9 @@ Revisit this decision if the packaging check fails.
   - call with no database keyword: median 14–19 ms (no Python started);
   - a bare `import pglast` in the runtime: about 40 ms.
   - with the full checker (Task 6): database call median 78–82 ms (p95 83–90 ms). About 20 ms is Python start-up and about 18 ms is importing pglast; the check itself takes about 1 ms.
-- **Linux** is not checked yet. Windows is not supported.
+- **Linux** (checked 27 December 2026, in Docker, with a clean copy of the plugin): the runtime built in about 6 s and every decision matched macOS.
+  - `python:3.12-slim` on arm64, with pip: database call median 49 ms (p95 54 ms); call with no database keyword median 3 ms.
+  - `ghcr.io/astral-sh/uv:python3.12-bookworm-slim` on x86-64 under emulation, with uv: decisions correct; its timings measure the emulator, not AI Guardian.
+  - Both pip and uv build inside the plugin folder and leave `build/` and `*.egg-info` there. They don't change the stamp. With a read-only plugin folder, setup fails with both (checked), and database calls then ask with the setup message. Claude Code's plugin cache is writable, so this only matters for unusual installs.
+- **In real use** (`reports/2026-12-27-real-world-test.md`, 301 decisions in live Claude Code runs): deciding takes 0.7 ms at the median and 11 ms at p95 inside Python. A whole database call through `hooks/guard` took 73 ms median and 81 ms p95 on the same Mac, so the spec's "well under 100 ms" holds.
+- **Windows** is not supported.
