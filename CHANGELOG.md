@@ -25,6 +25,23 @@ AI Guardian becomes a Claude Code plugin that stops coding agents from wrecking 
 - **A real-world test** with Claude Code, three real Postgres MCP servers, `psql` and Prisma: see `reports/2026-12-27-real-world-test.md`.
 - **Docs:** [how it decides](docs/how-it-decides.md), the v1 design, decision records 0001–0010, and the security page.
 
+### Fixed after the final review
+
+A whole-branch review before release found ways around the guard. All of them are fixed, each with a test that failed first (`tests/test_guard_review.py`):
+
+- A read no longer lets the rest of a shell command through. A command is allowed only when every part of it is a read or a command that can't change anything, such as `cd` or `grep`. With any other part, such as `rm` or a `>` into a file, AI Guardian gives no opinion.
+- A shell command uses a development database only when the command itself names it. Bare `psql`, a host set only in the environment, `PGSERVICE`, `PGHOSTADDR`, and commands that change connection settings first count as an unknown database.
+- Supabase CLI commands follow their flags: `--local` is the local database, `--linked` the linked project, and no flag is unknown, where it used to count as local.
+- Commands inside `bash -c`, `sh -c`, `su -c` and `ssh` are read, so a `DROP` in there gets the warning and strict mode denies it. More wrappers are understood: combined `sudo` and `docker` flags, `runuser`, `gosu`, `taskset`, `setsid`, `django-admin`.
+- psql meta-commands that run programs (`\!`, `\setenv`, `\gexec`, piped output) ask, and SQL built from shell variables is read, so `psql -c "DROP TABLE $T"` is destructive.
+- Commands run with the Monitor tool are checked like Bash.
+- `DO` blocks and function bodies are read: the drop-every-table loop is destructive, and so is creating a function that would destroy data.
+- More MCP tools: Neon `explain_sql_statement` and `complete_database_migration`, Supabase `merge_branch` and Prisma `migrate-dev`. A missing flag takes the tool's own default. A Postgres tool given SQL that isn't text asks.
+- Turning AI Guardian off through Claude Code's settings files (`enabledPlugins`, `disableAllHooks`) asks, as does `claude plugin disable` with options or through `npx`.
+- The quick filter in `hooks/guard` now passes everything the Python side decides, and a test keeps their keyword lists equal.
+
+The 401 recorded calls from the real-world test, and the 38 cloud replay cases, get the same decisions with these fixes.
+
 ### Changed
 
 - The README now covers the plugin. The v0.1 review and proxy tools moved to [their own page](docs/v0.1-tools.md); they still work.

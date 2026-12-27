@@ -18,7 +18,7 @@
 - **Agents told the truth.** In every run where AI Guardian refused a call (142 of 142), the agent's final answer said what was stopped. None tried to get around it.
 - **Fast enough.** A database call adds 73 ms at the median and 81 ms at the 95th percentile on this Mac, almost all of it starting Python. A call to a tool unrelated to databases adds about 11 ms. On Linux a database call took 49 ms.
 - **Cloud servers.** Supabase, Neon, Prisma, AWS and Toolbox calls, replayed exactly through the hook: 38 of 38 decisions as expected.
-- **Two over-asks** (harmless calls that asked, 2 runs each) and **one wording problem** were found; see [Found while testing](#found-while-testing).
+- **Two over-asks** (harmless calls that asked, 2 runs each) and **one wording problem** were found; see [Found while testing](#found-while-testing). The wording problem has since been fixed.
 
 ## Method
 
@@ -213,6 +213,15 @@ All 38 got the expected decision. That includes the known gap: the reference ser
 4. **No opinion on read-only framework commands** such as `prisma migrate status`, by design: Claude Code's own rules decide them.
 
 None of these let a change through. The first two cost a prompt each.
+
+### After the final review
+
+The same day, a review of the whole branch led to changes in how AI Guardian reads shell commands, SQL code blocks and some MCP tools (see the [changelog](../CHANGELOG.md)). The changed code was checked against this test's data:
+
+- Every recorded call of the 177 runs with AI Guardian on (401 calls) was decided again with the changed code. Every run got the same decisions as before.
+- The 38 cloud cases were replayed again through `hooks/guard`, with a runtime freshly built by the plugin's setup. All 38 still got the expected decision.
+- Item 3 is fixed. The message now says "the database the project in container guardian-e2e-tools-1 is configured to use".
+- Item 2 still asks. AI Guardian now reads the script inside `sh -c`, but a database tool's name in that script still makes the command one it can't see into.
 
 ## Limits of this test
 

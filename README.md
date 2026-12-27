@@ -48,6 +48,8 @@ Nothing counts as a development database until you say so, because `localhost` i
 
 A pattern names a host (`host:`), an MCP server (`mcp:`), a Supabase project (`supabase:`) or a Neon project (`neon:`), and `*` matches anything, as in `neon:*`. On a development database, changes run without asking. Destructive statements still ask, and the warning says the database is marked as development.
 
+A shell command counts as using a development database only when the command itself names it, as in `psql -h localhost`, `DATABASE_URL=postgres://app@localhost/app npx prisma migrate dev` or `supabase db reset --local`. A host that comes only from the environment, and `psql` with no host, never count: the command might reach a different database than the one you marked.
+
 ## Strict mode
 
     guardian strict on
@@ -69,7 +71,7 @@ Claude Code puts `guardian` on the agent's path. To use it in your own terminal,
 
     export PATH="$HOME/.ai-guardian/bin:$PATH"
 
-If the agent itself tries to change AI Guardian's settings, for example `guardian dev add` or `guardian strict off`, or to uninstall the plugin, AI Guardian asks you first.
+If the agent itself tries to change AI Guardian's settings, for example `guardian dev add` or `guardian strict off`, to uninstall the plugin, or to turn it off in Claude Code's settings, AI Guardian asks you first.
 
 ### A SQL tool AI Guardian doesn't know
 
@@ -102,9 +104,9 @@ We ran Claude Code headless against a throwaway Postgres in Docker, through thre
 
 AI Guardian is a guard against accidents, not a security boundary. An agent set on getting around it can, for example by writing SQL into a script in another language. Use a database role with only the rights the agent needs, and backups, for real protection.
 
-- **Shell commands:** only recognised shapes are checked: `psql -c`, the database tools listed in [how it decides](docs/how-it-decides.md), and those run through `npx`, `docker exec` and similar wrappers. SQL that the shell builds, or that comes from a file or a pipe into `psql`, asks because AI Guardian can't see it. Other programs, such as a Node or Python script that connects to the database, aren't checked.
+- **Shell commands:** only recognised shapes are checked: `psql -c`, the database tools listed in [how it decides](docs/how-it-decides.md), and those run through `npx`, `docker exec`, `bash -c`, `ssh` and similar wrappers. A command is allowed only when every part of it is a read or a command that can't change anything, such as `cd` or `grep`; with any other part, AI Guardian gives no opinion and Claude Code's usual rules apply. SQL that comes from a file, a pipe or a heredoc into `psql`, or that the shell builds in a way AI Guardian can't read, asks because AI Guardian can't see it. Other programs, such as a Node or Python script that connects to the database, aren't checked. Commands are read from Bash and Monitor; PowerShell isn't covered.
 - **MCP tools:** a generic tool name such as `query` counts only on a server whose name suggests a database. Others need a `[[sql_tools]]` entry.
-- **Framework commands** such as `prisma migrate dev` name their database only in your project's settings. AI Guardian sees it only when `DATABASE_URL` is in the command or in Claude Code's environment; otherwise it can't match a development mark, so these commands ask.
+- **Framework commands** such as `prisma migrate dev` name their database only in your project's settings. AI Guardian sees it only when `DATABASE_URL=<url>` is written in front of the command; otherwise it can't match a development mark, so these commands ask.
 - **Reads with side effects:** a query that looks like a read can still change things through a view or a function. Functions not on AI Guardian's list of read-only functions ask. Functions that run SQL given as text, such as `query_to_xml`, count as destructive, so a read that uses one asks.
 - **Unattended runs:** nothing allows destructive SQL without a person, so in `claude -p` it is refused even on a development database.
 - **Claude Code only.** Postgres only. Windows isn't tested.
