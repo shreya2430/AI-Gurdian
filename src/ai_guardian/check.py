@@ -447,7 +447,7 @@ def _short(location: str) -> str:
     return "~" + location[len(home):] if home not in ("", "/") and location.startswith(home) else location
 
 
-_SCOPE_WORDS = {
+SCOPE_WORDS = {
     "user": "your user settings",
     "local": "this project, private to you",
     "project": "this project's .mcp.json",
@@ -477,7 +477,7 @@ def format_text(report: CheckReport) -> str:
             where = "remote" if server.transport == "http" else "local" if server.transport == "stdio" else "?"
             lines.append(
                 f"  {server.name.ljust(width)}  {KIND_NAMES.get(server.kind, server.kind)}, {where},"
-                f" from {_SCOPE_WORDS.get(server.scope, server.scope)}"
+                f" from {SCOPE_WORDS.get(server.scope, server.scope)}"
             )
     else:
         lines.append("No database MCP servers found.")
@@ -498,5 +498,6 @@ def format_text(report: CheckReport) -> str:
 
 
 __all__ = [
-    "CheckReport", "DatabaseServer", "Finding", "KIND_NAMES", "analyze_mcp_config", "format_text", "run_check",
+    "CheckReport", "DatabaseServer", "Finding", "KIND_NAMES", "SCOPE_WORDS", "analyze_mcp_config", "format_text",
+    "run_check",
 ]

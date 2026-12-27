@@ -321,7 +321,8 @@ def _ui(args: argparse.Namespace, home: Path) -> int:
     except ImportError:
         print("guardian ui isn't available in this build yet.", file=sys.stderr)
         return 1
-    return serve(port=args.port, open_browser=not args.no_open)
+    serve(port=args.port, open_browser=not args.no_open)
+    return 0
 
 
 # ---------------------------------------------------------------------------

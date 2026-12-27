@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>AI Guardian</title>
+<link rel="icon" href="data:,">
+<style nonce="{{NONCE}}">
+:root {
+  --paper: #fbfcfd; --ink: #18202b; --muted: #5b6573; --line: #d9dee5; --field: #ffffff; --soft: #f1f3f6;
+  --read: #1f7a4d; --write: #8a5a00; --unknown: #4f5b93; --destructive: #b42318; --self: #6b4fa0; --none: #5b6573;
+  --focus: #2f6fdb;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #12171e; --ink: #e5e9ef; --muted: #9aa4b2; --line: #2b3440; --field: #0d1218; --soft: #19212b;
+    --read: #5cc48f; --write: #e0b24d; --unknown: #9ba8ef; --destructive: #f2776b; --self: #bda6f2; --none: #9aa4b2;
+    --focus: #7aa7ff;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.55 var(--sans); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
+header { border-bottom: 1px solid var(--line); padding: 40px 0 28px; }
+h1 { font-size: 29px; line-height: 1.15; letter-spacing: -0.015em; font-weight: 650; margin: 0 0 8px; }
+h2 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; font-weight: 650; margin: 0 0 6px; }
+h3 { font-size: 15px; line-height: 1.4; font-weight: 600; margin: 0; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 64ch; }
+.state { margin-top: 18px; display: flex; gap: 10px; align-items: baseline; max-width: 80ch; }
+.state .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--none); transform: translateY(1px); }
+.state.on .dot { background: var(--read); }
+.state.setting-up .dot { background: var(--write); }
+.state.off .dot { background: var(--destructive); }
+main section { padding: 32px 0; }
+main > section + section, .pair + section { border-top: 1px solid var(--line); }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 56px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.hint { color: var(--muted); max-width: 62ch; margin-bottom: 18px; }
+label { display: block; font-size: 13.5px; font-weight: 600; margin-bottom: 6px; }
+.optional { font-weight: 400; color: var(--muted); }
+textarea, input {
+  display: block; width: 100%; margin-bottom: 14px; padding: 10px 12px;
+  font: 13.5px/1.5 var(--mono); color: var(--ink); background: var(--field);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+textarea { min-height: 128px; resize: vertical; }
+#config-text { min-height: 196px; }
+.actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+button {
+  font: 600 14px/1 var(--sans); color: var(--paper); background: var(--ink);
+  border: 1px solid var(--ink); border-radius: 6px; padding: 10px 16px; cursor: pointer;
+}
+button.quiet { color: var(--ink); background: transparent; border-color: var(--line); font-weight: 500; padding: 7px 12px; }
+button:disabled { opacity: .55; cursor: progress; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.keys { color: var(--muted); font-size: 13px; }
+code, .mono { font-family: var(--mono); font-size: .9em; }
+.error { color: var(--destructive); margin-top: 16px; }
+.empty { color: var(--muted); margin-top: 8px; }
+
+/* The verdict: the class on its scale, the outcome in large type, then the exact message. */
+.verdict { margin-top: 26px; padding-left: 20px; border-left: 4px solid var(--tone); }
+.tone-read { --tone: var(--read); } .tone-write { --tone: var(--write); } .tone-unknown, .tone-unseen { --tone: var(--unknown); }
+.tone-destructive { --tone: var(--destructive); } .tone-self { --tone: var(--self); } .tone-none { --tone: var(--none); }
+.scale { display: flex; gap: 4px; list-style: none; margin: 0 0 18px; padding: 0; }
+.scale li { flex: 1; padding-top: 7px; border-top: 3px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.scale li.on { border-top-color: var(--tone); color: var(--tone); font-weight: 650; }
+.outcome { font-size: 40px; line-height: 1.05; letter-spacing: -0.025em; font-weight: 700; color: var(--tone); }
+.what { margin-top: 8px; }
+.effects { margin: 10px 0 0; padding-left: 18px; }
+.note { color: var(--muted); margin-top: 10px; font-size: 14px; }
+.message-label { margin-top: 18px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.message {
+  margin: 6px 0 0; padding: 12px 14px; font: 13px/1.55 var(--mono);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--soft); border: 1px solid var(--line); border-radius: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .verdict.fresh { animation: settle 180ms ease-out; }
+  @keyframes settle { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+}
+
+/* Tables and findings */
+.scroll { overflow-x: auto; margin-top: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 16px 8px 0; border-bottom: 1px solid var(--line); }
+td { padding: 9px 16px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.mono { font-size: 13px; white-space: nowrap; }
+.scroll table { min-width: 620px; }
+.subhead { margin-top: 26px; }
+.findings { list-style: none; margin: 12px 0 0; padding: 0; }
+.finding { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 2px 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.finding > * { grid-column: 2; }
+.finding .severity { grid-column: 1; grid-row: 1 / span 4; align-self: start; line-height: 1.4; padding-top: 1px; }
+.severity { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.severity::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.severity.high { color: var(--destructive); } .severity.medium { color: var(--write); }
+.severity.low, .severity.info { color: var(--unknown); }
+.finding .fix { margin-top: 4px; }
+.finding .where { margin-top: 4px; color: var(--muted); font: 12.5px/1.5 var(--mono); overflow-wrap: anywhere; }
+.decision { font-weight: 600; }
+.decision.allow { color: var(--read); } .decision.ask { color: var(--write); } .decision.deny { color: var(--destructive); }
+.log-note { color: var(--muted); font-size: 13.5px; margin-top: 14px; }
+
+@media (max-width: 860px) {
+  .wrap { padding: 0 20px; }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  .pair section + section { border-top: 1px solid var(--line); }
+  .outcome { font-size: 32px; }
+  .finding { grid-template-columns: minmax(0, 1fr); }
+  .finding > *, .finding .severity { grid-column: 1; grid-row: auto; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>AI Guardian</h1>
+    <p class="lede">Checks the SQL and database commands that coding agents run, and asks you before anything changes. This page runs on your computer: nothing you type or paste leaves it.</p>
+    <p class="state" id="state" role="status"><span class="dot"></span><span id="state-text">Checking your setup…</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="pair">
+    <section aria-labelledby="try-title">
+      <h2 id="try-title">Try a statement</h2>
+      <p class="hint">Paste SQL, or a command such as <code>psql</code> or <code>prisma migrate reset</code>, to see what AI Guardian would do. Nothing runs.</p>
+      <form id="try-form" novalidate>
+        <label for="sql">SQL or command</label>
+        <textarea id="sql" spellcheck="false" autocomplete="off">DROP TABLE users;</textarea>
+        <label for="target">Database <span class="optional">(optional)</span></label>
+        <input id="target" spellcheck="false" autocomplete="off" placeholder="host:localhost or supabase:<project id>">
+        <div class="actions">
+          <button type="submit" id="try-button">Explain</button>
+          <span class="keys" id="try-keys"></span>
+        </div>
+      </form>
+      <div id="verdict" aria-live="polite"></div>
+    </section>
+
+    <section aria-labelledby="config-title">
+      <h2 id="config-title">Check an MCP config</h2>
+      <p class="hint">Paste an MCP config, such as <code>.mcp.json</code> or the <code>mcpServers</code> part of <code>~/.claude.json</code>. AI Guardian reads it without starting anything, and hides passwords and tokens in what it shows.</p>
+      <form id="config-form" novalidate>
+        <label for="config-text">MCP config (JSON)</label>
+        <textarea id="config-text" spellcheck="false" autocomplete="off" placeholder='{ "mcpServers": { "db": { "command": "npx", "args": ["@bytebase/dbhub"] } } }'></textarea>
+        <div class="actions"><button type="submit" id="config-button">Check config</button></div>
+      </form>
+      <div id="config-result" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <section aria-labelledby="setup-title">
+    <div class="head">
+      <h2 id="setup-title">Your setup</h2>
+      <button type="button" class="quiet" id="setup-refresh">Check again</button>
+    </div>
+    <div id="setup"><p class="empty">Checking…</p></div>
+  </section>
+
+  <section aria-labelledby="log-title">
+    <div class="head">
+      <h2 id="log-title">Recent decisions</h2>
+      <button type="button" class="quiet" id="log-refresh">Refresh</button>
+    </div>
+    <div id="log"><p class="empty">Loading…</p></div>
+    <p class="log-note">The log never holds SQL text, only a fingerprint and the kinds of statement.</p>
+  </section>
+</main>
+
+<script nonce="{{NONCE}}">
+"use strict";
+const token = new URLSearchParams(location.search).get("token") || "";
+const $ = (id) => document.getElementById(id);
+
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === "class") el.className = value;
+    else el.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return el;
+}
+
+async function api(path, body) {
+  const options = { headers: { "X-Guardian-Token": token } };
+  if (body !== undefined) {
+    options.method = "POST";
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch (error) {
+    throw new Error("The page lost its connection to AI Guardian. Is 'guardian ui' still running?");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 403) throw new Error("This page needs its key. Open the link that 'guardian ui' printed.");
+    throw new Error(data.error || `AI Guardian answered with an error (${response.status}).`);
+  }
+  return data;
+}
+
+async function busy(button, label, work) {
+  const text = button.textContent;
+  button.disabled = true;
+  button.textContent = label;
+  try { await work(); } finally { button.disabled = false; button.textContent = text; }
+}
+
+function fail(target, error) {
+  target.replaceChildren(h("p", { class: "error", role: "alert" }, error.message));
+}
+
+/* ---- Try a statement ------------------------------------------------- */
+
+const OUTCOMES = { allow: "Runs without asking", ask: "Asks you first", deny: "Blocked", none: "No opinion" };
+const CLASSES = {
+  read: "Only reads data.",
+  write: "Changes data.",
+  destructive: "Deletes data, or does something that can't be undone.",
+  unknown: "AI Guardian can't read it, so it can't tell what it does.",
+  unseen: "Runs SQL that AI Guardian can't see in full.",
+  self: "Changes AI Guardian itself, so it always asks.",
+};
+const SCALE = [["read", "Read"], ["write", "Write"], ["unknown", "Can't read"], ["destructive", "Destructive"]];
+const MESSAGE_LABELS = {
+  allow: "What AI Guardian tells Claude Code",
+  ask: "What you'd see in Claude Code",
+  deny: "What Claude Code tells the agent",
+};
+
+function renderVerdict(data) {
+  const tone = data.action === "allow" ? "read" : data.action === "none" ? "none" : data.cls;
+  const parts = [];
+  if (SCALE.some(([cls]) => cls === data.cls)) {
+    parts.push(h("ol", { class: "scale", "aria-label": "How serious it is" },
+      SCALE.map(([cls, label]) => h("li", { class: cls === data.cls ? "on" : null, "aria-current": cls === data.cls ? "true" : null }, label))));
+  }
+  parts.push(h("p", { class: "outcome" }, OUTCOMES[data.action] || data.action));
+  if (data.action === "none") {
+    parts.push(h("p", { class: "what" }, "It isn't a database command AI Guardian knows, so Claude Code's own permission rules apply."));
+  } else {
+    const kind = data.kind === "shell" ? "command" : "SQL";
+    parts.push(h("p", { class: "what" }, `${CLASSES[data.cls] || ""} ${data.strict && data.action === "deny" ? "Strict mode is on." : ""}`.trim()));
+    const effects = (data.effects || []).filter(Boolean);
+    const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+    if (effects.length) parts.push(h("ul", { class: "effects" }, effects.map((effect) => h("li", null, sentence(effect)))));
+    if (data.kind === "sql" && data.cls === "unknown") {
+      parts.push(h("p", { class: "note" }, `If this is a shell command rather than ${kind}, and not one AI Guardian knows, it stays out of the way.`));
+    }
+    if (data.kind === "sql" && !data.target && (data.cls === "write" || data.cls === "unseen")) {
+      parts.push(h("p", { class: "note" }, "On a database you mark as development, this would run without asking. Name one above to check."));
+    }
+    if (data.config_error) parts.push(h("p", { class: "note" }, `${data.config_error}. AI Guardian is using safe defaults.`));
+    if (data.message) {
+      parts.push(h("p", { class: "message-label" }, MESSAGE_LABELS[data.action] || "Message"));
+      parts.push(h("pre", { class: "message" }, data.message));
+    }
+  }
+  const verdict = h("div", { class: `verdict fresh tone-${tone}` }, parts);
+  $("verdict").replaceChildren(verdict);
+}
+
+async function explain() {
+  const sql = $("sql").value;
+  if (!sql.trim()) {
+    fail($("verdict"), new Error("Type some SQL or a command first."));
+    return;
+  }
+  await busy($("try-button"), "Explaining…", async () => {
+    try {
+      renderVerdict(await api("/api/explain", { sql, target: $("target").value.trim() || null }));
+    } catch (error) { fail($("verdict"), error); }
+  });
+}
+
+$("try-form").addEventListener("submit", (event) => { event.preventDefault(); explain(); });
+$("sql").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); explain(); }
+});
+$("try-keys").textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? "or press ⌘ Return" : "or press Ctrl+Enter";
+
+/* ---- Findings and servers (setup check and pasted config) ------------- */
+
+const SEVERITIES = { high: "High", medium: "Medium", low: "Low", info: "Info" };
+
+function serverTable(servers, labels, withScope) {
+  const head = ["Name", "What it is", "Where it runs"].concat(withScope ? ["Set up in"] : []);
+  return h("div", { class: "scroll" }, h("table", null,
+    h("thead", null, h("tr", null, head.map((title) => h("th", { scope: "col" }, title)))),
+    h("tbody", null, servers.map((server) => h("tr", null,
+      h("td", { class: "mono" }, server.name),
+      h("td", null, labels.kinds[server.kind] || server.kind),
+      h("td", null, server.transport === "http" ? "Remote" : server.transport === "stdio" ? "On this computer" : "Unknown"),
+      withScope ? h("td", null, labels.scopes[server.scope] || server.scope) : null)))));
+}
+
+function findingList(findings, showWhere) {
+  return h("ul", { class: "findings" }, findings.map((finding) => h("li", { class: "finding" },
+    h("span", { class: `severity ${finding.severity}` }, SEVERITIES[finding.severity] || finding.severity),
+    h("h3", null, finding.title, finding.server ? h("span", { class: "optional" }, ` on ${finding.server}`) : null),
+    h("p", null, finding.detail),
+    h("p", { class: "fix" }, `Fix: ${finding.fix}`),
+    showWhere && finding.location ? h("p", { class: "where" }, finding.location) : null)));
+}
+
+/* ---- Your setup ----------------------------------------------------- */
+
+function stateSentence(guardian) {
+  const dev = guardian.development || [];
+  const parts = [];
+  let mood;
+  if (!guardian.installed) {
+    mood = "off";
+    parts.push("AI Guardian isn't installed in Claude Code, so nothing is being checked yet.");
+  } else if (!guardian.runtime_ok) {
+    mood = "setting-up";
+    parts.push("AI Guardian is installed but still setting up. Run /ai-guardian:check in Claude Code to finish.");
+  } else {
+    mood = "on";
+    parts.push("AI Guardian is on.");
+  }
+  parts.push(guardian.strict
+    ? "Strict mode is on, so destructive SQL on databases not marked as development is blocked."
+    : "Strict mode is off, so destructive SQL asks you first.");
+  parts.push(dev.length
+    ? `Marked as development: ${dev.join(", ")}.`
+    : "No databases are marked as development, so every write asks first.");
+  return { mood, text: parts.join(" ") };
+}
+
+async function loadSetup() {
+  await busy($("setup-refresh"), "Checking…", async () => {
+    try {
+      const report = await api("/api/check");
+      const { mood, text } = stateSentence(report.guardian);
+      $("state").className = `state ${mood}`;
+      $("state-text").textContent = text;
+      const parts = [];
+      parts.push(h("h3", { class: "subhead" }, "Database MCP servers"));
+      parts.push(report.servers.length
+        ? serverTable(report.servers, report.labels, true)
+        : h("p", { class: "empty" }, "No database MCP servers found in your Claude Code settings or this project."));
+      parts.push(h("h3", { class: "subhead" }, "Findings"));
+      parts.push(report.findings.length ? findingList(report.findings, true) : h("p", { class: "empty" }, "No problems found."));
+      $("setup").replaceChildren(...parts);
+    } catch (error) {
+      $("state-text").textContent = error.message;
+      fail($("setup"), error);
+    }
+  });
+}
+$("setup-refresh").addEventListener("click", loadSetup);
+
+/* ---- Check an MCP config ------------------------------------------- */
+
+async function checkConfig() {
+  const text = $("config-text").value;
+  if (!text.trim()) {
+    fail($("config-result"), new Error("Paste an MCP config first."));
+    return;
+  }
+  await busy($("config-button"), "Checking…", async () => {
+    try {
+      const result = await api("/api/analyze-config", { config: text });
+      const parts = [];
+      if (!result.servers.length) {
+        parts.push(h("p", { class: "empty" }, "No database servers in this config, so AI Guardian has nothing to say about it."));
+      } else {
+        parts.push(h("h3", { class: "subhead" }, result.servers.length === 1 ? "1 database server" : `${result.servers.length} database servers`));
+        parts.push(serverTable(result.servers, result.labels, false));
+        parts.push(h("h3", { class: "subhead" }, "Findings"));
+        parts.push(result.findings.length ? findingList(result.findings, false) : h("p", { class: "empty" }, "No problems found."));
+      }
+      $("config-result").replaceChildren(...parts);
+    } catch (error) { fail($("config-result"), error); }
+  });
+}
+$("config-form").addEventListener("submit", (event) => { event.preventDefault(); checkConfig(); });
+
+/* ---- Recent decisions --------------------------------------------- */
+
+const DECISIONS = { allow: "Allowed", ask: "Asked", deny: "Blocked" };
+
+function when(value) {
+  const date = new Date(value);
+  return isNaN(date) ? String(value || "") : date.toLocaleString();
+}
+
+async function loadLog() {
+  await busy($("log-refresh"), "Refreshing…", async () => {
+    try {
+      const records = (await api("/api/log?limit=50")).slice().reverse();
+      if (!records.length) {
+        $("log").replaceChildren(h("p", { class: "empty" }, "No decisions yet. When an agent touches a database, what AI Guardian decided shows up here."));
+        return;
+      }
+      $("log").replaceChildren(h("div", { class: "scroll" }, h("table", null,
+        h("thead", null, h("tr", null, ["When", "Decision", "What", "Database", "Tool"].map((title) => h("th", { scope: "col" }, title)))),
+        h("tbody", null, records.map((record) => h("tr", null,
+          h("td", null, when(record.ts)),
+          h("td", null, h("span", { class: `decision ${record.action}` }, DECISIONS[record.action] || record.action || "")),
+          h("td", null, record.cls || ""),
+          h("td", { class: "mono" }, record.target || ""),
+          h("td", { class: "mono" }, [record.tool || "", Array.isArray(record.kinds) && record.kinds.length ? ` (${record.kinds.slice(0, 3).join(", ")})` : ""].join(""))))))));
+    } catch (error) { fail($("log"), error); }
+  });
+}
+$("log-refresh").addEventListener("click", loadLog);
+
+loadSetup();
+loadLog();
+explain();
+</script>
+</body>
+</html>

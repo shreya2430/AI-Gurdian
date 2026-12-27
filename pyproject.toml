@@ -20,6 +20,9 @@ guardian = "ai_guardian.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+ai_guardian = ["ui/page.html"]
+
 [tool.uv]
 # Rebuild the package whenever its source changes, not only pyproject.toml.
 cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }, { file = "src/**/*.html" }]
