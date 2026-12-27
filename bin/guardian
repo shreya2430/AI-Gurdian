@@ -1,0 +1,33 @@
+#!/bin/sh
+# AI Guardian command line (on the Bash tool's PATH while the plugin is on).
+# Runs inside the plugin's own Python environment, setting it up first when
+# it is missing or belongs to an older version of the plugin.
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+home=${AI_GUARDIAN_HOME:-$HOME/.ai-guardian}
+runtime=${AI_GUARDIAN_RUNTIME:-}
+if [ -z "$runtime" ] && [ -n "${CLAUDE_PLUGIN_DATA:-}" ]; then
+    runtime=$CLAUDE_PLUGIN_DATA/runtime
+fi
+if [ -z "$runtime" ] && [ -f "$home/runtime-path" ]; then
+    IFS= read -r runtime <"$home/runtime-path"
+fi
+if [ -z "$runtime" ]; then
+    runtime=$home/runtime
+fi
+
+want=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+    "$root/.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
+have=
+if [ -f "$runtime/.ai-guardian-stamp" ]; then
+    IFS= read -r have <"$runtime/.ai-guardian-stamp"
+fi
+if [ ! -x "$runtime/bin/python" ] || { [ -n "$want" ] && [ "$have" != "$want" ]; }; then
+    echo "AI Guardian: setting up its Python environment (one time, about 10-30 seconds)..." >&2
+    AI_GUARDIAN_RUNTIME=$runtime CLAUDE_PLUGIN_ROOT=$root "$root/hooks/setup"
+    if [ ! -x "$runtime/bin/python" ]; then
+        echo "AI Guardian: setup didn't finish. The details are in $home/setup.log" >&2
+        exit 1
+    fi
+fi
+exec "$runtime/bin/python" -I -m ai_guardian.cli "$@"

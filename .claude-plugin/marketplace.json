@@ -1,0 +1,16 @@
+{
+  "name": "ai-guardian",
+  "owner": {
+    "name": "shreya2430"
+  },
+  "metadata": {
+    "description": "AI Guardian: stops coding agents from wrecking your Postgres database"
+  },
+  "plugins": [
+    {
+      "name": "ai-guardian",
+      "source": "./",
+      "description": "Reads every SQL statement and database command before Claude Code runs it: reads run, changes ask, destructive SQL asks with a warning you can't miss."
+    }
+  ]
+}

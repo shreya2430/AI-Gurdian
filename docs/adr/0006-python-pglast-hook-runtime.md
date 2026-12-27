@@ -30,3 +30,17 @@ Revisit this decision if the packaging check fails.
 
 - This is the fastest route, and it carries over v0.1's tests and experience with the parser.
 - Users without a suitable Python will find it harder to install until packaging is solved.
+
+## Packaging check (27 December 2026, macOS)
+
+- **Install route chosen:** a virtual environment created on first use. `hooks/setup` runs in the background at session start. It uses uv when present (uv downloads a suitable Python if needed), else `python3 -m venv` with Python 3.11 or later. It installs the plugin folder into `${CLAUDE_PLUGIN_DATA}/runtime` and writes a stamp, so later sessions skip the work.
+  - A build takes about 2 s with uv's cache warm. A cold build downloads pglast and setuptools, so it needs network access once.
+  - The build goes into a temporary folder and is moved into place only after `import pglast, ai_guardian.guard.hook` works, so a half-built runtime is never used.
+  - `[tool.uv] cache-keys` covers `src/**/*.py`, so a changed source file is rebuilt, not served from uv's cache (checked).
+- **Until the runtime is ready,** database calls ask with "AI Guardian is still setting up". Other calls are untouched.
+- **Timing** (`hooks/guard`, 20 runs each, Python 3.14 runtime, checker stubbed):
+  - database call (psql, MCP SQL tool): median 39–40 ms, which is mostly Python start-up;
+  - call with no database keyword: median 14–19 ms (no Python started);
+  - a bare `import pglast` in the runtime: about 40 ms.
+  - The numbers with the full checker are added when it lands.
+- **Linux** is not checked yet. Windows is not supported.

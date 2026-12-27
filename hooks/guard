@@ -1,0 +1,95 @@
+#!/bin/sh
+# AI Guardian: the PreToolUse quick filter.
+#
+# Claude Code runs this before every Bash, Edit, Write, MultiEdit and MCP
+# tool call. Most calls have nothing to do with a database, so a few string
+# checks decide that and the script exits without starting Python. Calls
+# that might touch a database (or AI Guardian's own settings) go to the
+# Python checker in the plugin's runtime.
+#
+# Output: nothing (no opinion), or one PreToolUse decision as JSON.
+# It never allows on its own, and it never blocks everything: when the
+# checker can't run, it asks.
+
+GUARD_VERSION="0.2.0"
+
+# Bash commands containing none of these words never reach Python.
+# Every program the Python side recognises must be in this list
+# (tests/test_guard_shell.py checks it).
+QUICK_KEYWORDS="psql prisma drizzle supabase dropdb createdb pg_restore typeorm sequelize knex rails rake manage.py alembic guardian ai-guardian .ai-guardian"
+
+# MCP tool names matching none of these never reach Python, unless the
+# tool is listed in config.toml (tests/test_guard_tools.py checks that this
+# covers every tool the Python side recognises).
+MCP_HINTS="sql|query|postgres|pg|supabase|neon|prisma|dbhub|database|db_|toolbox|branch|project|migrat|reset|delete|restore|snapshot|endpoint|role"
+
+# Byte-wise matching: odd or invalid UTF-8 must never make sed or grep
+# give up, which would let a call through unchecked.
+LC_ALL=C
+export LC_ALL
+PATH=/usr/bin:/bin:$PATH
+set -f
+
+home=${AI_GUARDIAN_HOME:-$HOME/.ai-guardian}
+input=$(cat)
+
+ask() {
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s"}}\n' "$1"
+    exit 0
+}
+
+mentions_home() {
+    [ -n "${AI_GUARDIAN_HOME:-}" ] && printf '%s' "$input" | grep -qF -e "$AI_GUARDIAN_HOME"
+}
+
+tool=$(printf '%s\n' "$input" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"\\]*\)".*/\1/p')
+
+case $tool in
+    Bash)
+        set --
+        for word in $QUICK_KEYWORDS; do
+            set -- "$@" -e "$word"
+        done
+        printf '%s' "$input" | grep -qiF "$@" || mentions_home || exit 0
+        ;;
+    mcp__*)
+        printf '%s' "$tool" | grep -qiE -e "$MCP_HINTS" ||
+            { [ -f "$home/config.toml" ] && grep -qF -e "$tool" "$home/config.toml"; } ||
+            exit 0
+        ;;
+    Edit | Write | MultiEdit)
+        printf '%s' "$input" | grep -qF -e ".ai-guardian" || mentions_home || exit 0
+        ;;
+    *)
+        exit 0
+        ;;
+esac
+
+# The runtime is the virtual environment hooks/setup builds.
+runtime=${AI_GUARDIAN_RUNTIME:-}
+if [ -z "$runtime" ]; then
+    if [ -n "${CLAUDE_PLUGIN_DATA:-}" ]; then
+        runtime=$CLAUDE_PLUGIN_DATA/runtime
+    else
+        runtime=$home/runtime
+    fi
+fi
+
+stamp=
+if [ -f "$runtime/.ai-guardian-stamp" ]; then
+    IFS= read -r stamp <"$runtime/.ai-guardian-stamp"
+fi
+if [ "$stamp" != "$GUARD_VERSION" ] || [ ! -x "$runtime/bin/python" ]; then
+    ask "AI Guardian is still setting up (the first run takes about 10-30 seconds), so it can't check this call yet. Approve only if you're sure it's safe. If this keeps happening, run /ai-guardian:check to finish the setup."
+fi
+
+# -I: isolated mode, so files in the project folder can never shadow
+# AI Guardian's own modules.
+decision=$(printf '%s\n' "$input" | "$runtime/bin/python" -I -m ai_guardian.guard.hook)
+if [ $? -ne 0 ]; then
+    ask "AI Guardian hit an internal error and couldn't check this call. Approve only if you're sure it's safe. Run /ai-guardian:check to repair the setup."
+fi
+if [ -n "$decision" ]; then
+    printf '%s\n' "$decision"
+fi
+exit 0
