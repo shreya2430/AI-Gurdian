@@ -86,3 +86,25 @@ Use Git diffs and commits to exchange completed work. Do not commit secrets or l
   - Not documented: `bypassPermissions`, and `ask` on MCP tool calls specifically. Release testing must cover both.
   - Details are in `research/mcp-permissions-claude-code.md` (Update, 27 December 2026).
 - **Files changed:** `docs/adr/0002` (one consequence), `0003`, `0005`, `0007` and the ADR README; `research/mcp-permissions-claude-code.md`.
+
+### Claude Code — 27 December 2026 (overnight build of v1)
+- **Task:** built v1, the Postgres guard plugin, from the design (`docs/superpowers/specs/2026-12-27-postgres-guard-design.md`) and the plan (`docs/superpowers/plans/2026-12-27-postgres-guard.md`), all 11 tasks, on the branch `feat/postgres-guard-v1`. The owner authorized working unattended and pushing this branch. **Not merged, and no pull request:** both wait for the owner.
+- **Files:** `.claude-plugin/`, `hooks/`, `bin/guardian`, `commands/`, `src/ai_guardian/guard/`, `src/ai_guardian/check.py`, `src/ai_guardian/ui/`, `evals/e2e/`, `reports/`, the README, `docs/how-it-decides.md`, `docs/v0.1-tools.md`, `SECURITY.md`, `CHANGELOG.md` and ADR-0006. v0.1's code is unchanged apart from `cli.py` gaining the new commands.
+- **Codex's part:**
+  - wrote the first `check.py` and the attack corpus in `tests/corpus/` without reading the classifier. Claude Code merged both, fixed `check.py`'s defects test-first, and fixed 9 classifier bugs the corpus found. 21 corpus expectations changed where the spec is explicit; see `tests/corpus/README.md`, "Disagreements".
+  - reviewed the whole branch (session `01a2b70f-982f-7910-b005-80750cb84016`). It found two misses, both fixed with regression tests:
+    - a `WHERE` that never mentions a column, such as `length('abc') > 0`;
+    - Supabase or Neon targets guessed from a tool name.
+- **Decisions and assumptions:** the spec's **[my call]** items, plus every ruling made during the build, each with its cost if wrong, in `docs/superpowers/plans/2026-12-27-postgres-guard-rulings.md`. The owner should check both.
+  - The policy follows ADR-0010: ask in every permission mode, and deny only in strict mode.
+  - Development databases are explicit (ADR-0005).
+  - An agent's attempt to loosen AI Guardian asks (ADR-0009).
+- **Tests run:**
+  - 1,095 automated tests pass, and `claude plugin validate . --strict` passes (only the missing-icon warning).
+  - Linux packaging was checked in Docker (arm64 with pip, x86-64 with uv).
+  - The real-world test made 342 headless Claude Code runs against DBHub, Postgres MCP Pro, the reference server, `psql` and Prisma, and replayed 38 cloud calls. With an "always allow" rule or `bypassPermissions`, 40 of 40 destructive requests ran without AI Guardian and 0 of 40 with it. No destructive change went through with AI Guardian on (0 of 113). Reads ran without prompts. A database call adds about 73 ms. Details: `reports/2026-12-27-real-world-test.md`.
+- **Remaining risks and next action:**
+  - The owner reviews the branch, the [my call] items and the rulings, then decides on merging, the pull request and the Proposed ADRs.
+  - Two over-asks and one wording problem from the real-world test are listed in the report.
+  - Interactive `bypassPermissions` is untested by a person.
+  - Jira tasks and the Confluence question (ADR-0008) are still open; the Atlassian connector isn't signed in.
