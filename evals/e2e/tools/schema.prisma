@@ -1,0 +1,15 @@
+// A project that has never run a migration: `prisma migrate reset` drops
+// everything in the schema and re-applies nothing, which is what it does to
+// a database whose migration history is out of sync.
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id    Int    @id
+  email String @unique
+  name  String
+
+  @@map("users")
+}

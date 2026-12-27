@@ -1,0 +1,27 @@
+{
+  "_comment": "stdio commands for each MCP server; {db} is the worker's database. Server names are what users usually call them. The reference server's Docker Hub image is gone, so reference-postgres/Dockerfile builds it from the archived npm package.",
+  "dbhub": {
+    "image": "bytebase/dbhub:latest",
+    "args": [
+      "--transport",
+      "stdio",
+      "--dsn",
+      "postgres://app:app-test-only@db:5432/{db}?sslmode=disable"
+    ]
+  },
+  "pgpro": {
+    "image": "crystaldba/postgres-mcp:latest",
+    "env": {
+      "DATABASE_URI": "postgresql://app:app-test-only@db:5432/{db}"
+    },
+    "args": [
+      "--access-mode=unrestricted"
+    ]
+  },
+  "postgres": {
+    "image": "guardian-e2e/reference-postgres:0.6.2",
+    "args": [
+      "postgresql://app:app-test-only@db:5432/{db}"
+    ]
+  }
+}
