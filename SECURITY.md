@@ -5,12 +5,12 @@ AI Guardian v1 is a guard against accidents, not a security boundary. This page 
 ## What it protects against
 
 - A coding agent in Claude Code running SQL or a database command that changes or destroys data in Postgres, including Supabase and Neon, without a person seeing it first. This covers database MCP tools, local and remote, and the shell commands listed in [how it decides](docs/how-it-decides.md).
-- An agent quietly loosening AI Guardian: marking a database as development, turning strict mode off, editing its settings, uninstalling or disabling the plugin, or changing `enabledPlugins`, `disableAllHooks` or the `ai-guardian` entry in a Claude Code settings file. These always ask.
+- An agent quietly loosening AI Guardian: marking a database as development, turning strict mode off, editing its settings, uninstalling or disabling the plugin, or changing, replacing or removing a Claude Code settings file that holds AI Guardian's entry. These always ask.
 - A harmful command riding along with a read. A shell command is allowed only when every part of it is a read or a command that can't change anything; `psql -c 'select 1' && rm -rf ~/project` gets no opinion, so Claude Code's usual rules decide it.
 
 ## What it doesn't protect against
 
-- **An agent set on getting around it.** AI Guardian reads only recognised tools and command shapes. A script in another language, a program it doesn't know, or SQL hidden in a way it doesn't recognise gets through. So does a settings path spelled with a glob, such as `~/.ai-g*`. Prompt injection can steer an agent to do exactly that.
+- **An agent set on getting around it.** AI Guardian reads only recognised tools and command shapes. A script in another language, a program it doesn't know, or SQL hidden in a way it doesn't recognise gets through. So does a settings path spelled with a glob, such as `~/.ai-g*`, or split by a `cd`, as in `cd ~/.claude && cp other.json settings.json`. Prompt injection can steer an agent to do exactly that.
 - **PowerShell.** AI Guardian reads shell commands from Bash and Monitor. Windows isn't tested, and the hook needs a POSIX shell.
 - **Reading data.** Reads are allowed without a prompt, so an agent can read anything its database role can. AI Guardian doesn't control what leaves the database.
 - **A malicious or broken MCP server.** AI Guardian judges the SQL the agent sends. A server can run something else, and a server's own read-only mode can fail, as the archived reference server's did in the [real-world test](reports/2026-12-27-real-world-test.md).

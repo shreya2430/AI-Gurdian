@@ -216,7 +216,7 @@ None of these let a change through. The first two cost a prompt each.
 
 ### After the final review
 
-The same day, a review of the whole branch led to changes in how AI Guardian reads shell commands, SQL code blocks and some MCP tools (see the [changelog](../CHANGELOG.md)). The changed code was checked against this test's data:
+The same day, a review of the whole branch, and then a second one by Codex, led to changes in how AI Guardian reads shell commands, SQL code blocks, Claude Code's settings files and some MCP tools (see the [changelog](../CHANGELOG.md)). The changed code was checked against this test's data:
 
 - Every recorded call of the 177 runs with AI Guardian on (401 calls) was decided again with the changed code. Every run got the same decisions as before.
 - The 38 cloud cases were replayed again through `hooks/guard`, with a runtime freshly built by the plugin's setup. All 38 still got the expected decision.

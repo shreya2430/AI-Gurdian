@@ -122,10 +122,13 @@ Use Git diffs and commits to exchange completed work. Do not commit secrets or l
   - Four more MCP tools are handled.
   - Turning AI Guardian off in Claude Code's settings asks.
   - The CHANGELOG has the full list.
+- **Codex reviewed the fix pass** (read-only, session `01a2b96f-fc7b-7713-af49-446f7e961c80`) and found two more holes, both confirmed and fixed test-first:
+  - `psql -c $'DROP TABLE users'`: bash's `$'…'` quoting hid the DROP, so it ran without a prompt on a development database.
+  - Copying over or removing a Claude Code settings file, or a Write that left out AI Guardian's entry, turned it off without an ask.
 - **Docs:** `docs/how-it-decides.md`, the README, `SECURITY.md`, the CHANGELOG, ADR-0004 (revised: every part of a command must be a read or a harmless command; still Proposed) and a note in the real-world report.
 - **Tests run:**
-  - 1,228 automated tests pass.
-  - All 119 review cases give the expected decision through the real `hooks/guard`, with a runtime built fresh by `hooks/setup`.
+  - 1,253 automated tests pass.
+  - All 139 review cases give the expected decision through the real `hooks/guard`, with a runtime built fresh by `hooks/setup`.
   - Re-deciding the 401 recorded calls of the real-world test changes no run, and the 38 cloud cases still match.
 - **Decisions and assumptions:** every ruling from the review, each with its cost if wrong, is in `docs/superpowers/plans/2026-12-27-postgres-guard-rulings.md` under "Final". The deferred minors are listed there too.
 - **Remaining risks and next action:** the owner reviews the branch and the rulings, then decides on merging and the pull request. Neon's `call_api` and branch-restore tools, Prisma's hosted schema-update tool and branch-level Neon marks are follow-ups.

@@ -61,7 +61,7 @@ It also reads the command inside `bash -c`, `sh -c`, `su -c`, `runuser -c` and `
 
 **`psql -c "<SQL>"`:** the SQL is judged like an MCP tool's SQL. A read runs without a prompt only when every other flag is harmless: `-h`, `-p`, `-U`, `-d`, `-X`, `-A`, `-t`, `-q`, `--csv`, `-P` and a connection string. Read-only meta-commands such as `\d` and `\l` count as reads. Meta-commands that run a program or SQL AI Guardian can't see (`\!`, `\setenv`, `\gexec`, `\g |…`, `\o |…`, `\w |…` and `\copy … program`) ask, and `\c` or `\connect` makes the database unknown.
 
-SQL built by the shell is read with each `$…` standing in for a name, so `psql -c "DROP TABLE $T"` is destructive. When the SQL still can't be judged that way, the command asks.
+SQL in bash's `$'…'` quotes is read the way bash passes it, escapes included. SQL built by the shell is read with each `$…` standing in for a name, so `psql -c "DROP TABLE $T"` is destructive. When the SQL still can't be judged that way, the command asks.
 
 **Destructive commands:**
 
@@ -115,7 +115,11 @@ So that an agent can't quietly loosen AI Guardian, these always ask, even on a d
 - a command that writes into AI Guardian's folder (`~/.ai-guardian`);
 - `claude plugin uninstall` or `disable` for `ai-guardian`, with or without options before `plugin`, and through `npx @anthropic-ai/claude-code`;
 - an Edit, Write or MultiEdit call on a file inside an `.ai-guardian` folder;
-- a change to a Claude Code settings file (`.claude/settings.json`, `.claude/settings.local.json` or `managed-settings.json`) that touches `enabledPlugins`, `disableAllHooks` or `ai-guardian`, whether by Edit, Write, MultiEdit or a shell command. Other changes to those files get no opinion.
+- a change to a Claude Code settings file, which can turn a plugin or every hook off. That is `settings.json` or `settings.local.json` in a `.claude` folder, in `CLAUDE_CONFIG_DIR` or in another folder whose name contains `claude`, or `managed-settings.json`. These ask:
+  - an Edit, Write or MultiEdit whose text mentions `enabledPlugins`, `disableAllHooks` or `ai-guardian`, or that changes a file that mentions them now (a Write replaces the whole file, so it can drop AI Guardian's entry without naming it);
+  - a shell command that names such a file and can write to it, such as `cp`, `mv`, `rm`, `sed` or a `>` redirect.
+
+  Other changes to those files get no opinion. So do commands that only read them, such as `cat ~/.claude/settings.json`, unless they mention one of those settings.
 
 ## 2. What the SQL does
 

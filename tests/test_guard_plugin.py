@@ -352,6 +352,9 @@ def test_quick_keywords_match_the_python_list():
         ("Monitor", {"command": "psql -c 'DROP TABLE users'", "description": "x", "timeout_ms": 1000}),
         ("Write", {"file_path": "/p/.claude/settings.local.json", "content": '{"disableAllHooks": true}'}),
         ("Edit", {"file_path": "/Users/someone/.claude/settings.json", "old_string": "a", "new_string": "b"}),
+        ("Bash", {"command": "cp /tmp/s.json ~/.claude/settings.json"}),
+        ("Bash", {"command": "mv /tmp/s.json .claude/settings.local.json"}),
+        ("Write", {"file_path": "/Users/someone/.claude-work/settings.json", "content": "{}"}),
     ],
 )
 def test_guard_passes_what_python_decides(tmp_path, tool, tool_input):

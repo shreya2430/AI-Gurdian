@@ -18,7 +18,7 @@ from typing import Any, Mapping, Sequence, TextIO
 from .config import Config, guardian_home, load_config
 from .decide import Decision, decide, excerpt, render
 from .log import log_decision
-from .shell import LOOSENING, SHELL_RANK, ShellCall, ShellPart, inspect_command
+from .shell import LOOSENING, SETTINGS_EFFECT, SHELL_RANK, ShellCall, ShellPart, inspect_command
 from .sql import RANK, SqlResult, classify_sql
 from .targets import UNKNOWN_TARGET
 from .tools import inspect_tool_call
@@ -27,7 +27,6 @@ NO_OPINION = Decision("none", "", None)
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit")
 # Monitor runs its command in the same shell as Bash.
 SHELL_TOOLS = ("Bash", "Monitor")
-SETTINGS_EFFECT = "changes Claude Code settings that can turn AI Guardian off"
 INTERNAL_ERROR = (
     "AI Guardian hit an internal error and couldn't check this call. Approve only if you're sure"
     " it's safe. Run /ai-guardian:check to see what's wrong."
@@ -106,7 +105,9 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
             return NO_OPINION, facts
         if _inside_home(path, home, cwd if isinstance(cwd, str) else None):
             effect = "edits a file in AI Guardian's folder"
-        elif _claude_settings(path) and _loosens(arguments):
+        elif _claude_settings(path, cwd if isinstance(cwd, str) else None) and (
+            _loosens(arguments) or _names_guardian_now(path, cwd if isinstance(cwd, str) else None)
+        ):
             effect = SETTINGS_EFFECT
         else:
             return NO_OPINION, facts
@@ -190,15 +191,48 @@ def _also(decision: Decision, sql: str | None) -> str:
     return text
 
 
-def _claude_settings(path: str) -> bool:
-    """Claude Code's settings files, where a plugin or every hook can be turned off."""
-    parts = Path(path.replace("\\", "/")).parts
-    if not parts:
-        return False
-    name = parts[-1].lower()
+def _claude_settings(path: str, cwd: str | None = None) -> bool:
+    """Claude Code's settings files, where a plugin or every hook can be turned off:
+    settings.json and settings.local.json in a folder whose name mentions Claude
+    (.claude, or a config folder such as ~/.claude-work) or in CLAUDE_CONFIG_DIR,
+    and managed-settings.json."""
+    name = Path(path.replace("\\", "/")).name.lower()
     if name == "managed-settings.json":
         return True
-    return name in ("settings.json", "settings.local.json") and len(parts) > 1 and parts[-2] == ".claude"
+    if name not in ("settings.json", "settings.local.json"):
+        return False
+    try:
+        written = _absolute(path, cwd)
+        folders = {written.parent, written.resolve().parent}
+        config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
+        if config_dir and Path(config_dir).expanduser().resolve() in {folder.resolve() for folder in folders}:
+            return True
+    except (OSError, RuntimeError, ValueError):
+        return True  # can't tell where it is: treat it as a settings file
+    return any("claude" in folder.name.lower() for folder in folders)
+
+
+def _names_guardian_now(path: str, cwd: str | None) -> bool:
+    """Whether the settings file, as it is now, mentions AI Guardian or the settings
+    that turn it off. A Write replaces the whole file, and an Edit can flip a value
+    without naming its key, so either can drop AI Guardian's entry."""
+    try:
+        with _absolute(path, cwd).open("rb") as handle:
+            text = handle.read(1_000_001)
+    except FileNotFoundError:
+        return False
+    except (OSError, RuntimeError, ValueError):
+        return True  # can't read it: ask
+    if len(text) > 1_000_000:
+        return True
+    return bool(LOOSENING.search(text.decode("utf-8", "replace")))
+
+
+def _absolute(path: str, cwd: str | None) -> Path:
+    candidate = Path(os.path.expanduser(path))
+    if not candidate.is_absolute():
+        candidate = Path(cwd or os.getcwd()) / candidate
+    return candidate
 
 
 def _loosens(arguments: Mapping[str, object]) -> bool:

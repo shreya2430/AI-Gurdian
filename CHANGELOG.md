@@ -39,6 +39,9 @@ A whole-branch review before release found ways around the guard. All of them ar
 - More MCP tools: Neon `explain_sql_statement` and `complete_database_migration`, Supabase `merge_branch` and Prisma `migrate-dev`. A missing flag takes the tool's own default. A Postgres tool given SQL that isn't text asks.
 - Turning AI Guardian off through Claude Code's settings files (`enabledPlugins`, `disableAllHooks`) asks, as does `claude plugin disable` with options or through `npx`.
 - The quick filter in `hooks/guard` now passes everything the Python side decides, and a test keeps their keyword lists equal.
+- A second review, by Codex, found two more, also fixed:
+  - SQL in bash's `$'…'` quotes looked like shell-built SQL, so `psql -h localhost -c $'DROP TABLE users'` ran without a prompt on a development database. It is now read the way bash passes it.
+  - Replacing, emptying or removing a Claude Code settings file, or a Write that left out AI Guardian's entry, could turn AI Guardian off without an ask. Settings files in `CLAUDE_CONFIG_DIR` and folders such as `~/.claude-work` are covered too.
 
 The 401 recorded calls from the real-world test, and the 38 cloud replay cases, get the same decisions with these fixes.
 

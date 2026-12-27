@@ -78,7 +78,8 @@ _ALIASES = {
 QUICK_KEYWORDS: tuple[str, ...] = (
     "psql", "prisma", "drizzle", "supabase", "dropdb", "createdb", "pg_restore", "typeorm",
     "sequelize", "knex", "rails", "rake", "manage.py", "django", "alembic", "guardian",
-    "ai-guardian", ".ai-guardian", "enabledPlugins", "disableAllHooks",
+    "ai-guardian", ".ai-guardian", "enabledPlugins", "disableAllHooks", "settings.json",
+    "settings.local.json",
 )
 
 _TOOL_WORD = re.compile(
@@ -100,10 +101,16 @@ _SELF_TEXT = re.compile(
     r"|(?<![\w-])plugins?\s+(?:marketplace\s+)?(?:uninstall|disable|remove|rm)\b[^\n]*ai-guardian",
     re.I,
 )
-# Claude Code's settings files, and the settings in them that turn AI Guardian
-# or every hook off.
-CLAUDE_SETTINGS = re.compile(r"\.claude/settings(?:\.local)?\.json|managed-settings\.json", re.I)
+# Claude Code's settings files (in .claude, or in a CLAUDE_CONFIG_DIR such as
+# ~/.claude-work), and the settings in them that turn AI Guardian or every
+# hook off.
+CLAUDE_SETTINGS = re.compile(
+    r"claude[^\s'\"/\\]*[/\\]settings(?:\.local)?\.json|managed-settings\.json", re.I
+)
+_SETTINGS_FILE = re.compile(r"settings(?:\.local)?\.json", re.I)
 LOOSENING = re.compile(r"enabledPlugins|disableAllHooks|ai-guardian", re.I)
+SETTINGS_EFFECT = "changes Claude Code settings that can turn AI Guardian off"
+_MAY_CHANGE_SETTINGS = "may change Claude Code settings that can turn AI Guardian off"
 _HEREDOC = re.compile(r"<<(?!<)(-?)\s*(?:'([^'\n]*)'|\"([^\"\n]*)\"|\\?([A-Za-z_][\w-]*))")
 _SHELLISH = re.compile(
     r"(?<![\w-])(?:ba|z|da|k|fi)?sh(?![\w-])|psql|python|node|ruby|perl|ssh|exec|rails|rake", re.I
@@ -171,6 +178,7 @@ def inspect_command(
 def _inspect(command: str, ctx: _Context) -> tuple[list[ShellPart], bool]:
     """The parts of a command, and whether any of it is unread."""
     text, code_heredocs = _strip_heredocs(command.replace("\\\n", ""))
+    text = _plain_quotes(text)
     parts: list[ShellPart] = []
     hidden = bool(_HIDDEN.search(text)) or bool(code_heredocs)
     unread = hidden or bool(_PROCESS_SUBSTITUTION.search(text))
@@ -181,7 +189,7 @@ def _inspect(command: str, ctx: _Context) -> tuple[list[ShellPart], bool]:
         elif _TOOL_WORD.search(hidden_text):
             parts.append(ShellPart("unseen", UNKNOWN_TARGET, ("runs database commands AI Guardian can't see in full",)))
     if CLAUDE_SETTINGS.search(hidden_text) and LOOSENING.search(hidden_text):
-        parts.append(ShellPart("self", UNKNOWN_TARGET, ("changes Claude Code settings that can turn AI Guardian off",)))
+        parts.append(ShellPart("self", UNKNOWN_TARGET, (SETTINGS_EFFECT,)))
 
     segments = _segments(text)
     if segments is None:  # e.g. an unclosed quote
@@ -189,14 +197,115 @@ def _inspect(command: str, ctx: _Context) -> tuple[list[ShellPart], bool]:
             parts.append(ShellPart("self", UNKNOWN_TARGET, ("changes AI Guardian's own settings or files",)))
         elif _TOOL_WORD.search(text):
             parts.append(ShellPart("unseen", UNKNOWN_TARGET, ("runs a command AI Guardian can't read",)))
-        return parts, True
+        return _settings_part(parts, hidden_text, unread=True), True
     if not ctx.env_changed and _changes_connection_settings(segments):
         ctx = replace(ctx, env_changed=True)
     for segment in segments:
         found, segment_unread = _classify_segment(segment, ctx)
         parts.extend(found)
         unread = unread or segment_unread
-    return parts, unread
+    return _settings_part(parts, hidden_text, unread), unread
+
+
+def _settings_part(parts: list[ShellPart], text: str, unread: bool) -> list[ShellPart]:
+    """Add a self part when a command that can write mentions a Claude Code
+    settings file: copying over, emptying or removing one can drop AI Guardian's
+    entry without naming it. Commands that only read (cat, jq, grep) stay quiet."""
+    if not unread or any(part.cls == "self" for part in parts):
+        return parts
+    if CLAUDE_SETTINGS.search(text) or (_SETTINGS_FILE.search(text) and LOOSENING.search(text)):
+        parts.append(ShellPart("self", UNKNOWN_TARGET, (_MAY_CHANGE_SETTINGS,)))
+    return parts
+
+
+# Bash's $'…' (ANSI-C) escapes, decoded the way bash decodes them.
+_ANSI_C = {
+    "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r", "t": "\t",
+    "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?",
+}
+_ANSI_C_NUMBER = {"0": (r"[0-7]{1,3}", 8, 0), "x": (r"[0-9A-Fa-f]{1,2}", 16, 1), "u": (r"[0-9A-Fa-f]{1,4}", 16, 1),
+                  "U": (r"[0-9A-Fa-f]{1,8}", 16, 1)}
+
+
+def _plain_quotes(text: str) -> str:
+    """Rewrite $'…' and $"…" as plain quotes holding the text the program gets.
+
+    The lexer only knows POSIX quoting, so it would read $'DROP TABLE users' as
+    "$DROP TABLE users", which looks like shell-built SQL instead of a DROP.
+    Quotes inside other quotes, an escaped $, and an unterminated $'…' are left
+    alone. Inside double quotes, bash drops the backslash of \\$ and \\` and the
+    lexer doesn't, so that is done here too: bash -c "psql -c \\$'…'" then
+    reaches the inner command as $'…'."""
+    if not any(mark in text for mark in ("$'", '$"', "\\$", "\\`")):
+        return text
+    out: list[str] = []
+    quote: str | None = None
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if quote == "'":
+            quote = None if char == "'" else quote
+        elif quote == '"':
+            if char == "\\" and index + 1 < len(text):
+                following = text[index + 1]
+                out.append(following if following in "$`" else text[index : index + 2])
+                index += 2
+                continue
+            quote = None if char == '"' else quote
+        elif char == "\\" and index + 1 < len(text):
+            out.append(text[index : index + 2])
+            index += 2
+            continue
+        elif char == "$" and text[index + 1 : index + 2] == "'":
+            decoded = _decode_ansi_c(text, index + 2)
+            if decoded is None:  # unterminated: let the lexer reject it
+                out.append(text[index:])
+                break
+            value, index = decoded
+            out.append("'" + value.replace("'", "'\\''") + "'")
+            continue
+        elif char == "$" and text[index + 1 : index + 2] == '"':
+            index += 1  # $"…" is "…" outside a translated locale
+            continue
+        elif char in "'\"":
+            quote = char
+        out.append(char)
+        index += 1
+    return "".join(out)
+
+
+def _decode_ansi_c(text: str, index: int) -> tuple[str, int] | None:
+    """The text of a $'…' string starting at index, and the index after its end."""
+    out: list[str] = []
+    while index < len(text):
+        char = text[index]
+        if char == "'":
+            return "".join(out), index + 1
+        if char != "\\" or index + 1 >= len(text):
+            out.append(char)
+            index += 1
+            continue
+        code = text[index + 1]
+        if code in _ANSI_C:
+            out.append(_ANSI_C[code])
+            index += 2
+            continue
+        number = _ANSI_C_NUMBER.get("0" if code in "01234567" else code)
+        if number is not None:
+            pattern, base, skip = number
+            match = re.match(pattern, text[index + 1 + skip :])
+            if match:
+                value = int(match.group(), base)
+                out.append(chr(value) if value <= 0x10FFFF else "\ufffd")
+                index += 1 + skip + len(match.group())
+                continue
+        if code == "c" and index + 2 < len(text):
+            out.append(chr(ord(text[index + 2]) & 0x1F))
+            index += 3
+            continue
+        out.append(char + code)  # bash keeps an unknown escape as it is
+        index += 2
+    return None
 
 
 def _combine(parts: list[ShellPart], unread: bool) -> ShellCall:

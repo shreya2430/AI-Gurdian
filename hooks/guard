@@ -16,7 +16,7 @@ GUARD_VERSION="0.2.0"
 # Bash and Monitor commands containing none of these words never reach
 # Python. The list is QUICK_KEYWORDS in src/ai_guardian/guard/shell.py
 # (tests/test_guard_plugin.py checks they match).
-QUICK_KEYWORDS="psql prisma drizzle supabase dropdb createdb pg_restore typeorm sequelize knex rails rake manage.py django alembic guardian ai-guardian .ai-guardian enabledPlugins disableAllHooks"
+QUICK_KEYWORDS="psql prisma drizzle supabase dropdb createdb pg_restore typeorm sequelize knex rails rake manage.py django alembic guardian ai-guardian .ai-guardian enabledPlugins disableAllHooks settings.json settings.local.json"
 
 # MCP tool names matching none of these never reach Python, unless
 # config.toml lists [[sql_tools]] (whose names can be patterns).
@@ -59,8 +59,9 @@ case $tool in
         ;;
     Edit | Write | MultiEdit)
         # AI Guardian's folder, or Claude Code's settings files (where a
-        # plugin or every hook can be turned off).
-        printf '%s' "$input" | grep -qF -e ".ai-guardian" -e ".claude/settings" -e "managed-settings" ||
+        # plugin or every hook can be turned off). Python decides which
+        # settings.json is Claude Code's.
+        printf '%s' "$input" | grep -qiF -e ".ai-guardian" -e "settings.json" -e "settings.local.json" ||
             mentions_home || exit 0
         ;;
     *)

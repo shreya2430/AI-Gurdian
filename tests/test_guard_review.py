@@ -278,3 +278,97 @@ def test_I6_neon_flags_take_their_documented_defaults():
     explain = {"sql": "DELETE FROM users", "project_id": "p1", "analyze": None}
     assert run("mcp__neon__explain_sql_statement", explain).action == "allow"
     assert run("mcp__neon__explain_sql_statement", {**explain, "analyze": "true"}).action == "ask"
+
+
+# Codex's review of the fix pass (27 December 2026).
+# X1: bash's $'…' (ANSI-C) and $"…" quoting hid destructive SQL from the lexer.
+# X2: replacing, emptying or removing a Claude Code settings file, or a Write
+#     or Edit that drops the plugin's entry without naming it, turned
+#     AI Guardian off without an ask.
+X_SHELL_CASES = [
+    ("X1-ansi-c-drop-dev", "psql -h localhost -c $'DROP TABLE users'", DEV, False, "ask", "DROP TABLE users"),
+    ("X1-ansi-c-drop-strict", f"psql -h {PROD} -c $'DROP TABLE users'", (), True, "deny", None),
+    ("X1-ansi-c-escapes", "psql -h localhost -c $'SELECT 1;\\nDROP\\x20TABLE users'", DEV, False, "ask", "DESTRUCTIVE"),
+    ("X1-ansi-c-escaped-quote", "psql -h localhost -c $'DELETE FROM users WHERE name = \\'bob\\''", DEV, False, "allow", None),
+    ("X1-locale-quote-drop", 'psql -h localhost -c $"DROP TABLE users"', DEV, False, "ask", "DROP TABLE users"),
+    ("X1-ansi-c-read", "psql -c $'SELECT 1'", (), False, "allow", None),
+    ("X1-nested-ansi-c", "bash -c \"psql -h localhost -c \\$'DROP TABLE users'\"", DEV, False, "ask", "DESTRUCTIVE"),
+    ("X2-cp-over-settings", "cp /tmp/settings-without-guardian.json ~/.claude/settings.json", (), False, "ask", "Claude Code settings"),
+    ("X2-mv-over-local-settings", "mv /tmp/s.json .claude/settings.local.json", (), False, "ask", "Claude Code settings"),
+    ("X2-empty-settings", ": > ~/.claude/settings.json", (), False, "ask", "Claude Code settings"),
+    ("X2-rm-settings", "rm ~/.claude/settings.json", (), False, "ask", "Claude Code settings"),
+    ("X2-config-dir-settings", "cp /tmp/s.json ~/.claude-work/settings.json", (), False, "ask", "Claude Code settings"),
+    ("X2-cd-then-write", "cd ~/.claude && echo '{\"disableAllHooks\": true}' > settings.local.json", (), False, "ask", "Claude Code settings"),
+    ("X2-nested-cp", "bash -c 'cp /tmp/s.json ~/.claude/settings.json'", (), False, "ask", "Claude Code settings"),
+    ("X2-read-settings-control", "cat ~/.claude/settings.json", (), False, "none", None),
+    ("X2-read-settings-pipe-control", "jq . ~/.claude/settings.json | head -20", (), False, "none", None),
+    ("X2-vscode-settings-control", "cp /tmp/s.json .vscode/settings.json", (), False, "none", None),
+    ("X2-search-key-control", "grep -rn enabledPlugins src/ | wc -l", (), False, "none", None),
+]
+
+
+@pytest.mark.parametrize(
+    ("command", "dev", "strict", "expected", "contains"),
+    [pytest.param(*case[1:], id=case[0]) for case in X_SHELL_CASES],
+)
+def test_codex_review_shell_cases(command, dev, strict, expected, contains):
+    decision = bash(command, dev, strict)
+    assert decision.action == expected, decision.reason
+    if contains:
+        assert contains in decision.reason
+
+
+def test_X1_ansi_c_quotes_become_plain_quotes():
+    from ai_guardian.guard.shell import _plain_quotes
+
+    assert _plain_quotes("psql -c $'DROP TABLE users'") == "psql -c 'DROP TABLE users'"
+    assert _plain_quotes("echo $'it\\'s'") == "echo 'it'\\''s'"
+    assert _plain_quotes("echo $'\\x41\\101\\u0042\\n'") == "echo 'AAB\n'"
+    assert _plain_quotes('psql -c $"DROP TABLE users"') == 'psql -c "DROP TABLE users"'
+    for unchanged in (
+        "psql -c \"SELECT '$'\"",  # inside double quotes $' is literal
+        "echo '$'x",  # inside single quotes too
+        "echo \\$'x'",  # an escaped $
+        "psql -c $'DROP",  # unterminated: left for the lexer to reject
+    ):
+        assert _plain_quotes(unchanged) == unchanged
+
+
+def _settings_with_guardian(folder: Path) -> Path:
+    settings = folder / ".claude" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text('{\n  "enabledPlugins": {\n    "ai-guardian@ai-guardian": true\n  }\n}\n')
+    return settings
+
+
+def test_X2_a_write_that_drops_the_plugin_entry_asks(tmp_path):
+    settings = _settings_with_guardian(tmp_path)
+    write = run("Write", {"file_path": str(settings), "content": '{"model": "opus"}'})
+    assert (write.action, write.cls) == ("ask", "self"), write.reason
+    edit = run("Edit", {"file_path": str(settings), "old_string": "true\n  }", "new_string": "false\n  }"})
+    assert (edit.action, edit.cls) == ("ask", "self"), edit.reason
+    cfg = Config()
+    relative = handle(
+        {"tool_name": "Write", "tool_input": {"file_path": ".claude/settings.json", "content": "{}"}, "cwd": str(tmp_path)},
+        cfg,
+        Path("/Users/someone/.ai-guardian"),
+    )
+    assert (relative.action, relative.cls) == ("ask", "self"), relative.reason
+
+
+def test_X2_settings_without_the_plugin_stay_quiet(tmp_path):
+    settings = tmp_path / ".claude" / "settings.json"
+    settings.parent.mkdir()
+    settings.write_text('{"permissions": {"allow": ["Bash(npm test)"]}}\n')
+    decision = run("Write", {"file_path": str(settings), "content": '{"permissions": {"allow": []}}'})
+    assert decision.action == "none", decision.reason
+
+
+def test_X2_claude_config_dir_settings_are_protected(tmp_path, monkeypatch):
+    config_dir = tmp_path / "cfg"
+    config_dir.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config_dir))
+    decision = run("Write", {"file_path": str(config_dir / "settings.json"), "content": '{"disableAllHooks": true}'})
+    assert (decision.action, decision.cls) == ("ask", "self"), decision.reason
+    named = run("Write", {"file_path": "/Users/someone/.claude-work/settings.json", "content": '{"disableAllHooks": true}'})
+    assert (named.action, named.cls) == ("ask", "self"), named.reason
