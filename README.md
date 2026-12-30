@@ -52,6 +52,10 @@ A shell command counts as using a development database only when the command its
 
 AI Guardian also asks before destructive shell actions outside databases: recursive or globbed file removals, Git history or branch rewrites and discarded work, infrastructure teardown, and cloud resource deletion. Routine single-file removals stay quiet. Mark a scratch path quiet with a development pattern such as `guardian dev add path:/Users/me/scratch/*`; standard temporary and generated folders such as `node_modules`, `dist`, `.cache` and `coverage` are quiet by default. Cloud and infrastructure actions explain that they can't be undone.
 
+## Undo
+
+Before a destructive shell action runs, AI Guardian saves a local backup when it can. Use `guardian undo list` to see backups, `guardian undo <id>` to preview and restore one, and `guardian undo clean` to remove old backups. Backups live under `~/.ai-guardian/backups/`, are kept for 7 days and use up to 5 GB by default. Large or unsupported actions may have no backup; cloud and infrastructure actions cannot be undone.
+
 ## Strict mode
 
     guardian strict on

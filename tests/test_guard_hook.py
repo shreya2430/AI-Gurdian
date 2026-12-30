@@ -335,3 +335,30 @@ def test_project_id_on_another_server_is_not_supabase_or_neon(tmp_path, tool, ar
     decision = handle(data, cfg, tmp_path)
     assert decision.action == "ask"
     assert "MCP server internal" in decision.reason
+
+
+def test_usage_log_records_mcp_names_without_arguments(tmp_path, monkeypatch):
+    from ai_guardian.guard.usage import read_usage
+    import subprocess
+    monkeypatch.setenv("AI_GUARDIAN_HOME", str(tmp_path))
+    subprocess.run(["sh", str(ROOT / "hooks" / "guard")], input=json.dumps(payload("mcp__slack__search", {"query": "secret"})),
+                   text=True, capture_output=True, env={**os.environ, "AI_GUARDIAN_HOME": str(tmp_path)})
+    usage = read_usage(tmp_path)
+    assert usage["tools"]["mcp__slack__search"]
+    assert "secret" not in (tmp_path / "usage.jsonl").read_text()
+
+
+def test_skill_usage_is_recorded(tmp_path, monkeypatch):
+    from ai_guardian.guard.usage import read_usage
+    import subprocess
+    monkeypatch.setenv("AI_GUARDIAN_HOME", str(tmp_path))
+    subprocess.run(["sh", str(ROOT / "hooks" / "guard")], input=json.dumps(payload("Skill", {"skill": "my-skill"})),
+                   text=True, capture_output=True, env={**os.environ, "AI_GUARDIAN_HOME": str(tmp_path)})
+    usage = read_usage(tmp_path)
+    assert usage["skills"] == {"my-skill": usage["since"]}
+
+
+def test_undo_postgres_table_extraction_handles_truncate_and_if_exists():
+    from ai_guardian.guard.hook import _affected_tables
+    assert _affected_tables("TRUNCATE users") == ["users"]
+    assert _affected_tables("DROP TABLE IF EXISTS public.users; DELETE FROM audit") == ["public.users", "audit"]

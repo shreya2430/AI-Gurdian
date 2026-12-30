@@ -811,16 +811,19 @@ def _ssh_command(rest: list[str]) -> tuple[str | None, str]:
 
 
 # Settings subcommands that only show the settings: no approval needed.
-_GUARDIAN_READ_ONLY = (["dev"], ["dev", "list"], ["strict"], ["strict", "status"], ["tools"])
-# Commands that change what Claude Code has installed or how AI Guardian behaves.
+_GUARDIAN_READ_ONLY = (["dev"], ["dev", "list"], ["strict"], ["strict", "status"], ["tools"],
+                       ["undo"], ["undo", "list"], ["undo", "show"])
+# Commands that change what Claude Code has installed, how AI Guardian behaves, or your files (undo).
 _GUARDIAN_CHANGES = {"dev": "AI Guardian's settings", "strict": "AI Guardian's settings", "config": "AI Guardian's settings",
                      "add": "what Claude Code has installed", "remove": "what Claude Code has installed",
-                     "tidy": "what Claude Code has installed", "tools": "which tools Claude Code can use"}
+                     "tidy": "what Claude Code has installed", "tools": "which tools Claude Code can use",
+                     "undo": "your files or database from a backup"}
 
 
 def _guardian(args: list[str]) -> ShellPart | None:
     commands = [word for word in args if not word.startswith("-")]
-    if [word.lower() for word in commands] in _GUARDIAN_READ_ONLY:
+    lowered = [word.lower() for word in commands]
+    if lowered in _GUARDIAN_READ_ONLY or lowered[:2] == ["undo", "show"]:
         return None
     if commands and commands[0].lower() in _GUARDIAN_CHANGES:
         shown = " ".join(["guardian", *args])[:120]

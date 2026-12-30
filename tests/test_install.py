@@ -192,6 +192,10 @@ def test_guardian_add_refuses_a_dangerous_package(env, monkeypatch, capsys):
     ("guardian tools db --only query", True),
     ("guardian tools", False),
     ("guardian vet npx -y @acme/db-mcp", False),
+    ("guardian undo 20261230-abc", True),
+    ("guardian undo clean", True),
+    ("guardian undo list", False),
+    ("guardian undo show 20261230-abc", False),
 ])
 def test_agents_changing_what_is_installed_ask(command, asks, tmp_path):
     from ai_guardian.guard.config import Config
