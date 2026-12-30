@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from dataclasses import replace
 from datetime import datetime
@@ -22,7 +23,7 @@ from .shell import inspect_command
 from .sql import classify_sql
 from .targets import Target, host_target, mcp_target, neon_target, supabase_target
 
-ACTIONS = frozenset({"explain", "dev", "strict", "log", "check", "ui"})
+ACTIONS = frozenset({"explain", "dev", "strict", "log", "undo", "check", "ui"})
 
 # A database nobody named: never development, so writes ask.
 UNNAMED_TARGET = Target("unknown", "", "your database")
@@ -61,6 +62,10 @@ def add_parsers(sub: Any) -> None:
     p.add_argument("--limit", type=_positive, default=20, help="how many (default 20)")
     p.add_argument("--json", action="store_true", help="print JSON")
 
+    p = sub.add_parser("undo", help="List or restore saved backups")
+    p.add_argument("undo_args", nargs="*")
+    p.add_argument("--yes", action="store_true", help="restore without asking for confirmation")
+
     p = sub.add_parser("check", help="Check which database tools Claude Code can reach and whether they're guarded")
     p.add_argument("--project", type=Path, help="the project folder (default: this folder)")
     p.add_argument("--json", action="store_true", help="print JSON")
@@ -77,6 +82,7 @@ def run(args: argparse.Namespace) -> int:
         "dev": _dev,
         "strict": _strict,
         "log": _log,
+        "undo": _undo,
         "check": _check,
         "ui": _ui,
     }[args.action](args, home)
@@ -194,6 +200,9 @@ def _dev(args: argparse.Namespace, home: Path) -> int:
             print(f"{pattern} is already marked as development.")
             return 0
         save_config(replace(cfg, development=(*cfg.development, pattern)), home)
+        if pattern.startswith("path:"):
+            print(f"Marked {pattern} as a development path: destructive removals there stay quiet.")
+            return 0
         print(f"Marked {pattern} as development: writes there run without asking.")
         print("Destructive SQL there still asks first.")
         if any(char in pattern for char in "*?["):
@@ -205,6 +214,9 @@ def _dev(args: argparse.Namespace, home: Path) -> int:
         _dev_list(cfg, stream=sys.stderr)
         return 1
     save_config(replace(cfg, development=tuple(p for p in cfg.development if p != pattern)), home)
+    if pattern.startswith("path:"):
+        print(f"{pattern} is no longer a quiet development path: destructive removals there ask again.")
+        return 0
     print(f"{pattern} is no longer marked as development: writes there ask first again.")
     return 0
 
@@ -217,7 +229,10 @@ def _dev_list(cfg: Config, stream: Any = None) -> int:
         print("No databases are marked as development, so every write asks first.", file=stream)
         print("Mark one with: guardian dev add host:localhost", file=stream)
         return 0
-    print("Marked as development (writes run without asking; destructive SQL still asks):", file=stream)
+    if any(pattern.startswith("path:") for pattern in cfg.development):
+        print("Marked development targets (database writes run without asking; destructive SQL asks; marked paths stay quiet):", file=stream)
+    else:
+        print("Marked as development (writes run without asking; destructive SQL still asks):", file=stream)
     for pattern in cfg.development:
         print(f"  {pattern}", file=stream)
     return 0
@@ -256,6 +271,61 @@ def _broken_config(cfg: Config) -> int:
 
 # ---------------------------------------------------------------------------
 # log
+
+
+def _undo(args: argparse.Namespace, home: Path) -> int:
+    from ai_guardian.undo.restore import restore
+    from ai_guardian.undo.store import get_backup, list_backups, prune
+
+    parts = args.undo_args
+    if not parts or parts == ["list"]:
+        rows = list_backups(home)
+        if not rows:
+            print("No undo backups.")
+            return 0
+        for row in rows:
+            size = f"{int(row.get('size_bytes', 0)) / 1024:.0f} KB"
+            print(f"{row['id']}  {row.get('created', '')}  {row.get('summary', '')}  {size}  {row.get('status', 'saved')}")
+        return 0
+    if parts == ["clean"]:
+        cfg = load_config(home)
+        prune(home, keep_days=cfg.undo_keep_days, max_total_mb=cfg.undo_max_total_mb)
+        print("Removed old and over-budget undo backups.")
+        return 0
+    if len(parts) == 2 and parts[0] == "show":
+        row = get_backup(home, parts[1])
+        if not row:
+            print(f"No backup named {parts[1]}", file=sys.stderr)
+            return 1
+        print(json.dumps(row, indent=2))
+        return 0
+    if len(parts) != 1:
+        return _usage("use guardian undo [list|show <id>|<id>|clean]")
+    backup_id = parts[0]
+    try:
+        preview = restore(home, backup_id, dry_run=True)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print("Restore will:")
+    for step in preview["steps"]:
+        print(f"- {step}")
+    if not args.yes:
+        try:
+            answer = input("Restore? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in {"y", "yes"}:
+            print("Restore cancelled.")
+            return 1
+    try:
+        result = restore(home, backup_id, dry_run=False)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        print(f"Restore failed: {exc}", file=sys.stderr)
+        return 1
+    for step in result["steps"]:
+        print(step)
+    return 0
 
 
 def _log(args: argparse.Namespace, home: Path) -> int:

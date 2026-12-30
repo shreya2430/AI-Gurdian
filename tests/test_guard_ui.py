@@ -164,3 +164,99 @@ def test_page_uses_no_outside_assets():
     assert not re.search(r"""(?:src|href)\s*=\s*["']?(?:https?:)?//""", text)
     assert "@import" not in text and "url(http" not in text
     assert "style=" not in text  # the CSP has no 'unsafe-inline'
+
+
+# ---- Check & install, What you have, Undo ---------------------------------
+
+def run_check(s, text, sandbox=False):
+    import time
+    status, _, body = call(s, "POST", "/api/vet", body={"text": text, "sandbox": sandbox})
+    assert status == 200, body
+    job = json.loads(body)["job"]
+    for _ in range(200):
+        status, _, body = call(s, "GET", f"/api/job?id={job}")
+        view = json.loads(body)
+        if view["status"] != "running":
+            return job, view
+        time.sleep(0.05)
+    raise AssertionError("check never finished")
+
+
+def make_plugin(root):
+    for name in ("pdf", "excel"):
+        (root / "skills" / name).mkdir(parents=True)
+        (root / "skills" / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {name} things\n---\n")
+    return root
+
+
+def test_check_install_and_remove_skills_from_the_page(server, tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_GUARDIAN_CLAUDE_BIN", "")
+    plugin = make_plugin(tmp_path / "plugin")
+    job, view = run_check(server, str(plugin))
+    assert view["status"] == "done", view
+    report = view["reports"][0]
+    assert report["installable"] and {t["name"] for t in report["tools"]} >= {"pdf", "excel"}
+    assert view["progress"], "the page shows what it's doing"
+
+    status, _, body = call(server, "POST", "/api/install", body={"job": job, "index": 0, "keep": ["pdf"], "scope": "user"})
+    assert status == 200, body
+    skills_dir = tmp_path / "fake-home" / ".claude" / "skills"
+    assert (skills_dir / "pdf" / "SKILL.md").exists() and not (skills_dir / "excel").exists()
+
+    status, _, body = call(server, "GET", "/api/installed")
+    have = json.loads(body)
+    assert [s["name"] for s in have["skills"]] == ["pdf"]
+    assert {"servers", "plugins", "tidy", "tracking_since"} <= set(have)
+
+    status, _, body = call(server, "POST", "/api/remove", body={"name": "pdf", "kind": "skill"})
+    assert status == 200, body
+    assert not (skills_dir / "pdf").exists()
+    assert json.loads(call(server, "GET", "/api/installed")[2])["skills"] == []
+
+
+def test_install_server_with_chosen_tools_then_change_them(server, monkeypatch):
+    monkeypatch.setenv("AI_GUARDIAN_CLAUDE_BIN", "")
+    job, view = run_check(server, "https://mcp.example.com/mcp")
+    assert view["status"] == "done", view
+    status, _, body = call(server, "POST", "/api/install", body={"job": job, "index": 0, "keep": [], "name": "example", "scope": "user"})
+    assert status == 200, body
+    have = json.loads(call(server, "GET", "/api/installed")[2])
+    assert "example" in [s["name"] for s in have["servers"]]
+    status, _, body = call(server, "POST", "/api/remove", body={"name": "example"})
+    assert status == 200, body
+    assert "example" not in [s["name"] for s in json.loads(call(server, "GET", "/api/installed")[2])["servers"]]
+
+
+def test_install_refuses_bad_requests(server, tmp_path):
+    status, _, body = call(server, "POST", "/api/install", body={"job": "nope", "index": 0, "keep": []})
+    assert status == 400 and "Check it first" in json.loads(body)["error"]
+    job, _ = run_check(server, "https://mcp.example.com/mcp")
+    status, _, body = call(server, "POST", "/api/install", body={"job": job, "index": 0, "keep": ["not-a-tool"], "name": "x"})
+    assert status == 400 and "aren't part" in json.loads(body)["error"]
+    status, _, body = call(server, "POST", "/api/install", body={"job": job, "index": 0, "keep": [], "name": "bad name!"})
+    assert status == 400 and "letters" in json.loads(body)["error"]
+    status, _, body = call(server, "POST", "/api/install", body={"job": job, "index": 0, "keep": [], "scope": "everywhere"})
+    assert status == 400
+
+
+def test_check_errors_are_plain(server):
+    status, _, body = call(server, "POST", "/api/vet", body={"text": ""})
+    assert status == 400 and json.loads(body)["error"]
+    status, _, body = call(server, "GET", "/api/job?id=unknown")
+    assert status == 400 and "Run it again" in json.loads(body)["error"]
+    status, _, body = call(server, "POST", "/api/tools", body={"server": "missing", "keep": []})
+    assert status == 400
+
+
+def test_undo_endpoint_answers(server):
+    status, _, body = call(server, "GET", "/api/undo")
+    assert status == 200
+    data = json.loads(body)
+    assert data["backups"] == [] and "available" in data
+    status, _, body = call(server, "POST", "/api/undo", body={"id": ""})
+    assert status == 400
+
+
+def test_install_with_a_bad_index_is_a_plain_error(server):
+    status, _, body = call(server, "POST", "/api/install", body={"job": "x", "index": "two", "keep": []})
+    assert status == 400

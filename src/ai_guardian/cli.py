@@ -9,6 +9,8 @@ from .cisco import scan_snapshot
 from .configure import configure, uninstall
 from .discovery import discover
 from .guard import commands as guard_commands
+from .vet import commands as vet_commands
+from .install import commands as install_commands
 from .inventory import inventory
 from .policy import load_policy, make_policy
 from .proxy import run_proxy
@@ -29,6 +31,8 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=f"guardian {__version__}")
     sub = parser.add_subparsers(dest="action", required=True)
     guard_commands.add_parsers(sub)
+    vet_commands.add_parsers(sub)
+    install_commands.add_parsers(sub)
     p = sub.add_parser("scan", help="Review a local configuration, skill or plugin directory")
     p.add_argument("target", type=Path)
     p.add_argument("--report", type=Path, default=Path("guardian-report.html"))
@@ -69,6 +73,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.action in guard_commands.ACTIONS:
         return guard_commands.run(args)
+    if args.action in vet_commands.ACTIONS:
+        return vet_commands.run(args)
+    if args.action in install_commands.ACTIONS:
+        return install_commands.run(args)
     command = getattr(args, "command", [])
     if command and command[0] == "--":
         command = command[1:]

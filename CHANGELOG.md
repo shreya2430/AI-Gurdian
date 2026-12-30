@@ -1,5 +1,14 @@
 # Changes
 
+## Unreleased
+
+- Add `guardian vet`: checks an MCP server, skill or plugin before install, using registry facts, known malware and vulnerabilities (OSV), look-alike names, a file scan, a tool-description lint and a trial run in a locked Docker sandbox with decoy secrets.
+- Add `guardian add`, `tools`, `remove` and `tidy`: install with only the tools or skills you choose (the rest are switched off with deny rules), and remove what you don't use.
+- Rebuild `guardian ui` as a tabbed page: Check & install, What you have, Undo, Try a command and Activity.
+- Add local undo backups for supported destructive file and Git operations, with `guardian undo` list, show, restore and cleanup commands and configurable retention limits.
+- Record MCP tool and skill names locally in `usage.jsonl` to support identifying unused tools; arguments are not recorded.
+- Ask before destructive non-database shell actions, including risky file removals, destructive Git operations, infrastructure teardown and cloud resource deletion. Scratch paths can be marked quiet with `path:` development patterns.
+
 ## 0.2.0: the Postgres guard (not yet released)
 
 AI Guardian becomes a Claude Code plugin that stops coding agents from wrecking a Postgres database, including Supabase and Neon. Built on the `feat/postgres-guard-v1` branch, 27 December 2026.

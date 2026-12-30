@@ -96,7 +96,7 @@ def test_hooks_json():
     hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
     pre = hooks["PreToolUse"][0]
     # Monitor runs its command in the same shell as Bash (final review I4).
-    assert pre["matcher"] == "^(Bash|Monitor|Edit|Write|MultiEdit|mcp__.*)$"
+    assert pre["matcher"] == "^(Bash|Monitor|Edit|Write|MultiEdit|Skill|mcp__.*)$"
     handler = pre["hooks"][0]
     assert handler["command"] == '"${CLAUDE_PLUGIN_ROOT}"/hooks/guard'
     assert handler["timeout"] == 15
@@ -110,16 +110,20 @@ def test_hooks_json():
 
 
 def test_guard_ignores_non_db_bash(tmp_path):
-    started = time.perf_counter()
-    result = run_guard(
-        payload("Bash", {"command": "ls -la"}),
-        AI_GUARDIAN_RUNTIME=str(tmp_path / "missing"),
-        AI_GUARDIAN_HOME=str(tmp_path / "home"),
-    )
-    elapsed = time.perf_counter() - started
-    assert result.returncode == 0
-    assert result.stdout == b""
-    assert elapsed < 0.2
+    # Best of three: this checks the quick filter is fast, not that the
+    # machine is idle (a single timing failed now and then under load).
+    timings = []
+    for _ in range(3):
+        started = time.perf_counter()
+        result = run_guard(
+            payload("Bash", {"command": "ls -la"}),
+            AI_GUARDIAN_RUNTIME=str(tmp_path / "missing"),
+            AI_GUARDIAN_HOME=str(tmp_path / "home"),
+        )
+        timings.append(time.perf_counter() - started)
+        assert result.returncode == 0
+        assert result.stdout == b""
+    assert min(timings) < 0.2
 
 
 def test_guard_without_runtime(tmp_path):
@@ -340,6 +344,32 @@ def test_quick_keywords_match_the_python_list():
     guard = GUARD.read_text()
     words = guard.split('QUICK_KEYWORDS="', 1)[1].split('"', 1)[0].split()
     assert sorted(words) == sorted(QUICK_KEYWORDS)
+    assert "grep -qiE \"$ACTION_HINTS\"" in guard
+
+
+@pytest.mark.parametrize("command", [
+    "rm -rf src", "rm -Rf src", "rm --recursive src", "rm *.log", "git push --force",
+    "git reset --hard", "git branch -D old", "git checkout -- src", "git restore src",
+    "git stash drop", "git clean -fd", "terraform destroy", "kubectl delete pod x",
+    "aws s3 rm s3://b --recursive", "aws ec2 terminate-instances --instance-ids i-1",
+    "gcloud projects delete p", "gsutil rm -r gs://b", "az group delete -n x",
+    "vercel remove app", "netlify sites:delete x", "fly apps destroy x", "heroku apps:destroy -a x",
+    "supabase projects delete x", "neonctl projects delete x", "firebase projects:delete x", "railway down",
+])
+def test_action_commands_reach_python(tmp_path, command):
+    rt = echo_runtime(tmp_path)
+    result = run_guard(payload("Bash", {"command": command}), AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(tmp_path / "home"))
+    assert result.stdout.decode().strip() == FIXED
+
+
+@pytest.mark.parametrize("command", [
+    "ls -la", "cat README.md", "git status", "git commit -m save", "git push origin main",
+    "npm test", "rm file.txt", "rm -f file.txt", "terraform plan", "kubectl get pods",
+    "aws s3 ls", "gcloud compute instances list", "docker rm -f c",
+])
+def test_ordinary_shell_commands_still_skip_python(tmp_path, command):
+    result = run_guard(payload("Bash", {"command": command}), AI_GUARDIAN_HOME=str(tmp_path / "home"))
+    assert result.stdout == b""
 
 
 @pytest.mark.parametrize(
@@ -383,3 +413,14 @@ def test_guard_still_skips_unrelated_monitor_and_edits(tmp_path):
     ):
         result = run_guard(payload(tool, tool_input), AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(tmp_path / "home"))
         assert result.stdout == b"", tool
+
+
+@pytest.mark.parametrize("tool_input", [
+    {"sql": "DROP TABLE users", "tool_name": "Read"},
+    {"sql": "DROP TABLE users", "note": "\"tool_name\": \"Read\""},
+])
+def test_a_tool_name_inside_the_input_cannot_hide_the_real_tool(tmp_path, tool_input):
+    rt = echo_runtime(tmp_path)
+    data = payload("mcp__pg__query", tool_input)
+    result = run_guard(data, AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(tmp_path / "home"))
+    assert result.stdout.decode().strip() == FIXED, "the call must reach the Python check"

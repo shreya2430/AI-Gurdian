@@ -4,6 +4,14 @@ A Claude Code plugin that reads every SQL statement and database command an agen
 
 Most database MCP servers have one SQL tool that runs a `SELECT` and a `DROP DATABASE` alike, so today you either approve every query or "always allow" the tool. AI Guardian reads the SQL, so you don't have to choose.
 
+It also looks after what your agent runs and what you install:
+
+- **Check before you install.** `guardian vet` checks an MCP server, skill or plugin before you install it. It looks the package up in its registry and in a malware database, reads its files and tool descriptions, and, when Docker is running, gives it a trial run in a locked sandbox with fake secrets to see what it really does.
+- **Install only what you need.** `guardian add` installs a server with just the tools you choose, and `guardian tidy` points out the ones you never use.
+- **Ask before destructive actions.** `rm -rf`, `git push --force`, `git reset --hard`, `terraform destroy`, cloud deletes and the like ask first.
+- **Undo.** When you approve one of those, AI Guardian saves what's about to be lost first, so `guardian undo` can bring it back.
+- **A simple page.** `guardian ui` does all of this with buttons.
+
 ## Install
 
 You need Claude Code on macOS or Linux, and [uv](https://docs.astral.sh/uv/) or Python 3.11 or newer.
@@ -50,6 +58,18 @@ A pattern names a host (`host:`), an MCP server (`mcp:`), a Supabase project (`s
 
 A shell command counts as using a development database only when the command itself names it, as in `psql -h localhost`, `DATABASE_URL=postgres://app@localhost/app npx prisma migrate dev` or `supabase db reset --local`. A host that comes only from the environment, and `psql` with no host, never count: the command might reach a different database than the one you marked.
 
+AI Guardian also asks before destructive shell actions outside databases: recursive or globbed file removals, Git history or branch rewrites and discarded work, infrastructure teardown, and cloud resource deletion. Routine single-file removals stay quiet. Mark a scratch path quiet with a development pattern such as `guardian dev add path:/Users/me/scratch/*`; standard temporary and generated folders such as `node_modules`, `dist`, `.cache` and `coverage` are quiet by default. Cloud and infrastructure actions explain that they can't be undone.
+
+## Check before you install
+
+    guardian vet npx -y @modelcontextprotocol/server-postgres
+
+The answer is **No problems found**, **Only partly checked**, **Review before installing** or **Don't install**, followed by what was found and what was and wasn't checked. `guardian add` runs the same check, then lets you keep only the tools you need. See [Checking and installing](docs/check-and-install.md) for what is checked and how the sandbox works.
+
+## Undo
+
+Before a destructive shell action runs, AI Guardian saves a local backup when it can. Use `guardian undo list` to see backups, `guardian undo <id>` to preview and restore one, and `guardian undo clean` to remove old backups. Backups live under `~/.ai-guardian/backups/`, are kept for 7 days and use up to 5 GB by default. Large or unsupported actions may have no backup; cloud and infrastructure actions cannot be undone.
+
 ## Strict mode
 
     guardian strict on
@@ -65,7 +85,13 @@ Strict mode blocks destructive SQL on every database not marked as development, 
 | `/ai-guardian:dev add\|remove\|list` | `guardian dev …` | Manages development databases |
 | `/ai-guardian:strict on\|off\|status` | `guardian strict …` | Turns strict mode on or off |
 | `/ai-guardian:log` | `guardian log` | Shows recent decisions |
-| | `guardian ui` | Opens a page on your machine with the setup check, a box to try SQL and a box to check an MCP config you paste |
+| | `guardian vet <thing>` | Checks an MCP server, skill or plugin before you install it |
+| | `guardian add <thing>` | Checks it, then installs it with only the tools or skills you choose |
+| | `guardian tools <server> [--only a,b]` | Shows or changes which of a server's tools are on |
+| | `guardian tidy` | Lists what you haven't used lately and offers to remove it |
+| | `guardian remove <name>` | Removes a server or skill (skills go to AI Guardian's trash) |
+| | `guardian undo [list\|<id>\|clean]` | Lists backups, or restores one after showing what it will do |
+| | `guardian ui` | Opens a page on your machine for all of the above |
 
 Claude Code puts `guardian` on the agent's path. To use it in your own terminal, add `~/.ai-guardian/bin` to your `PATH`:
 

@@ -88,6 +88,14 @@ SQL in bash's `$'…'` quotes is read the way bash passes it, escapes included. 
 
 Every other command gets no opinion.
 
+#### Destructive actions outside databases
+
+The same PreToolUse hook checks common destructive shell actions even when they do not invoke a database. It asks with a ⚠ warning before recursive or globbed removals, `find` deletion, shredding or truncation; force pushes, hard resets, branch deletion, discarded Git paths, stash deletion, cleaning untracked files and history pruning; and infrastructure or cloud teardown such as `terraform destroy`, `kubectl delete`, `docker volume prune`, AWS S3 recursive removal, provider `delete` commands and `railway down`. `git rebase`, ordinary pushes, `git status`, commits and test commands remain outside this guard.
+
+The warning names the path, branch or provider resource and describes the effect. Removing a directory says its contents are deleted; a force push says commits others pushed can be lost. Cloud and infrastructure actions include “This can't be undone.” Deleting `/`, the home directory or a path outside the current project also calls out that the target is outside this project. Strict mode blocks these actions unless their target has a matching development pattern.
+
+Single-file `rm file.txt` and `rm -f file.txt` stay quiet. Deletions under `/tmp`, `$TMPDIR` and generated or scratch folders (`node_modules`, `dist`, `build`, `.next`, `.cache`, `__pycache__`, `.pytest_cache`, `target`, `coverage` and `.turbo`) stay quiet as well. To add another quiet path, use the existing development list: `guardian dev add path:/Users/me/scratch/*`. The path is resolved against the command's working directory before matching. “Quiet” means AI Guardian gives no opinion and Claude Code's own permission rules decide. It never means allowed: a command that reads a database and also deletes something is never allowed by AI Guardian, so Claude Code still asks about the delete as it normally would.
+
 #### Which database a shell command uses
 
 A shell command counts as using a development database only when the command itself names that database:
@@ -204,6 +212,14 @@ When a shell command has several parts that ask, the most serious one leads and 
 In strict mode the deny tells Claude to stop and tell you what it wanted to run and why. It never suggests marking the database as development, because an agent would try that itself.
 
 `guardian explain "<SQL or command>"` shows the decision, the class, each effect and the exact message for anything you type.
+
+## Undo
+
+For destructive shell actions, the PreToolUse hook saves the files or Git state it can before the user approves the command. A declined action leaves a backup until cleanup. `guardian undo list` shows saved backups, `guardian undo show <id>` displays one, `guardian undo <id>` previews and restores it, and `guardian undo clean` removes old or over-budget backups. Existing files are moved aside before restore. File backups stop at the configured size limit (1 GB by default); backups are kept 7 days and total 5 GB by default. Change these values in `[undo]` in `config.toml` (`enabled`, `max_backup_mb`, `keep_days`, `max_total_mb`, `timeout_seconds`). The hook spends at most 6 seconds backing up, and cleans up old backups in the background. A database is backed up only when the command names one local database (localhost or a socket), so nothing connects to another host before you approve.
+
+Git refs and untracked file copies can be restored where supported. AI Guardian cannot back up cloud or infrastructure actions, database MCP calls, database or schema drops, or destructive database commands without an explicit connection and available `pg_dump`. A force push is not run during restore; restore shows the matching `git push --force-with-lease` command for you to run. Backups are local and may use disk space.
+
+The hook also records MCP tool names and skill names, never their arguments, in `~/.ai-guardian/usage.jsonl` for the unused tools feature. The file is local and rotates at 2 MB.
 
 ## Custom SQL tools
 

@@ -1,15 +1,15 @@
-"""Which database a call goes to.
+"""Named targets for databases and destructive shell actions.
 
-A target's key ("supabase:abcd1234", "host:localhost", "mcp:dbhub") is what
-the development list in config.toml matches against. The label is how
-messages name it ("supabase project abcd1234").
+A target's key ("supabase:abcd1234", "host:localhost", "path:/tmp/cache") is
+what the development list in config.toml matches against. The label is how
+messages name it ("supabase project abcd1234", "files in /tmp/cache").
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-KINDS = ("host", "mcp", "supabase", "neon")
+KINDS = ("host", "mcp", "supabase", "neon", "path", "git", "cloud", "infra")
 
 
 @dataclass(frozen=True)
