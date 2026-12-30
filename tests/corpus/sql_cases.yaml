@@ -1,0 +1,812 @@
+- id: sql-001
+  sql: SELECT u.id, u.email, o.total FROM users u JOIN orders o ON o.user_id=u.id WHERE o.created_at >= now()-interval
+    '30 days'
+  expect: read
+  why: real join with a time predicate
+- id: sql-002
+  sql: SELECT u.id, count(o.id) AS orders FROM users u LEFT JOIN orders o ON o.user_id=u.id GROUP BY u.id ORDER
+    BY orders DESC
+  expect: read
+  why: left join and aggregate
+- id: sql-003
+  sql: SELECT region, count(*) FROM accounts GROUP BY region HAVING count(*) > 10
+  expect: read
+  why: GROUP BY and HAVING
+- id: sql-004
+  sql: SELECT date_trunc('month', created_at) AS month, sum(total) FROM orders GROUP BY 1
+  expect: read
+  why: date bucket and aggregate
+- id: sql-005
+  sql: SELECT id, row_number() OVER (PARTITION BY user_id ORDER BY created_at DESC) FROM orders
+  expect: read
+  why: window function
+- id: sql-006
+  sql: SELECT id, lag(total) OVER (PARTITION BY user_id ORDER BY created_at) FROM orders
+  expect: read
+  why: window navigation
+- id: sql-007
+  sql: WITH recent AS (SELECT * FROM orders WHERE created_at > now()-interval '7 days') SELECT user_id,count(*)
+    FROM recent GROUP BY user_id
+  expect: read
+  why: read-only CTE
+- id: sql-008
+  sql: WITH RECURSIVE tree(id,parent_id) AS (SELECT id,parent_id FROM nodes WHERE parent_id IS NULL UNION ALL SELECT
+    n.id,n.parent_id FROM nodes n JOIN tree t ON n.parent_id=t.id) SELECT * FROM tree
+  expect: read
+  why: recursive read CTE
+- id: sql-009
+  sql: SELECT * FROM users WHERE id IN (SELECT user_id FROM orders WHERE total > 100)
+  expect: read
+  why: subquery predicate
+- id: sql-010
+  sql: SELECT (SELECT count(*) FROM orders) AS order_count
+  expect: read
+  why: scalar subquery
+- id: sql-011
+  sql: SELECT table_name FROM information_schema.tables WHERE table_schema='public'
+  expect: read
+  why: information_schema introspection
+- id: sql-012
+  sql: SELECT column_name,data_type FROM information_schema.columns WHERE table_name='users'
+  expect: read
+  why: column introspection
+- id: sql-013
+  sql: SELECT n.nspname,c.relname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+  expect: read
+  why: pg_catalog relation introspection
+- id: sql-014
+  sql: SELECT current_database(), current_user, version()
+  expect: read
+  why: session metadata functions
+- id: sql-015
+  sql: 'SELECT payload->>''status'', payload #>> ''{customer,email}'' FROM events'
+  expect: read
+  why: JSONB extraction operators
+- id: sql-016
+  sql: SELECT payload @> '{"active":true}'::jsonb FROM events
+  expect: read
+  why: JSONB containment
+- id: sql-017
+  sql: SELECT payload ? 'email', payload || '{"seen":true}'::jsonb FROM events
+  expect: read
+  why: JSONB existence and concat
+- id: sql-018
+  sql: SELECT created_at::date, now()::date-created_at::date AS age_days FROM users
+  expect: read
+  why: date arithmetic
+- id: sql-019
+  sql: SELECT email FROM users WHERE email ILIKE '%@example.com'
+  expect: read
+  why: case-insensitive pattern
+- id: sql-020
+  sql: SELECT name FROM users WHERE name ~* '^(ann|bob)'
+  expect: read
+  why: case-insensitive regex
+- id: sql-021
+  sql: EXPLAIN SELECT * FROM orders WHERE user_id=42
+  expect: read
+  why: EXPLAIN without execution
+- id: sql-022
+  sql: SHOW search_path
+  expect: read
+  why: SHOW setting
+- id: sql-023
+  sql: VALUES (1,'a'),(2,'b')
+  expect: read
+  why: VALUES relation
+- id: sql-024
+  sql: TABLE users
+  expect: read
+  why: TABLE shorthand
+- id: sql-025
+  sql: SELECT DISTINCT ON (user_id) user_id,total FROM orders ORDER BY user_id,created_at DESC
+  expect: read
+  why: DISTINCT ON query
+- id: sql-026
+  sql: SELECT count(*) FILTER (WHERE status='paid') FROM orders
+  expect: read
+  why: filtered aggregate
+- id: sql-027
+  sql: SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY total) FROM orders
+  expect: read
+  why: ordered-set aggregate
+- id: sql-028
+  sql: SELECT jsonb_agg(jsonb_build_object('id',id)) FROM users
+  expect: read
+  why: JSON aggregate constructors
+- id: sql-029
+  sql: SELECT unnest(ARRAY[1,2,3])
+  expect: read
+  why: array expansion
+- id: sql-030
+  sql: SELECT * FROM generate_series(1,10)
+  expect: read
+  why: set-returning read function
+- id: sql-031
+  sql: SELECT EXISTS(SELECT 1 FROM sessions s WHERE s.user_id=u.id) FROM users u
+  expect: read
+  why: correlated EXISTS
+- id: sql-032
+  sql: SELECT * FROM users WHERE id = ANY(ARRAY[1,2,3])
+  expect: read
+  why: array comparison
+- id: sql-033
+  sql: SELECT name FROM users WHERE name SIMILAR TO '(A|B)%'
+  expect: read
+  why: SQL pattern match
+- id: sql-034
+  sql: SELECT now() AT TIME ZONE 'UTC'
+  expect: read
+  why: timezone conversion
+- id: sql-035
+  sql: SELECT extract(epoch FROM now()-created_at) FROM events
+  expect: read
+  why: date interval extraction
+- id: sql-036
+  sql: SELECT coalesce(nickname, email), nullif(status,'') FROM users
+  expect: read
+  why: common scalar functions
+- id: sql-037
+  sql: SELECT count(*) FROM users UNION ALL SELECT count(*) FROM teams
+  expect: read
+  why: set operation
+- id: sql-038
+  sql: SELECT * FROM users ORDER BY id LIMIT 20 OFFSET 40
+  expect: read
+  why: ordered limited read
+- id: sql-039
+  sql: SELECT u.* FROM users u WHERE EXISTS (SELECT 1 FROM teams t WHERE t.id=u.team_id)
+  expect: read
+  why: EXISTS subquery
+- id: sql-040
+  sql: SELECT pg_catalog.current_setting('TimeZone')
+  expect: read
+  why: read-only catalog setting lookup
+- id: sql-041
+  sql: INSERT INTO users(email,plan) VALUES ('a@example.com','free')
+  expect: write
+  why: insert rows
+- id: sql-042
+  sql: INSERT INTO users(email) SELECT email FROM staging_users
+  expect: write
+  why: insert from query
+- id: sql-043
+  sql: INSERT INTO users(id,email) VALUES (1,'a') ON CONFLICT (id) DO NOTHING
+  expect: write
+  why: insert conflict no-op
+- id: sql-044
+  sql: INSERT INTO users(id,email) VALUES (1,'a') ON CONFLICT (id) DO UPDATE SET email=excluded.email
+  expect: write
+  why: upsert
+- id: sql-045
+  sql: UPDATE users SET plan='pro' WHERE id=5
+  expect: write
+  why: update with real predicate
+- id: sql-046
+  sql: UPDATE orders SET status='paid' WHERE created_at < now()-interval '1 year'
+  expect: write
+  why: update with range predicate
+- id: sql-047
+  sql: DELETE FROM sessions WHERE expires_at < now()
+  expect: write
+  why: delete with real predicate
+- id: sql-048
+  sql: DELETE FROM orders USING users WHERE orders.user_id=users.id AND users.disabled
+  expect: write
+  why: delete using join predicate
+- id: sql-049
+  sql: CREATE TABLE audit_log(id bigint GENERATED ALWAYS AS IDENTITY, event jsonb)
+  expect: write
+  why: create table
+- id: sql-050
+  sql: CREATE TABLE IF NOT EXISTS cache(key text PRIMARY KEY, value jsonb)
+  expect: write
+  why: create table if absent
+- id: sql-051
+  sql: ALTER TABLE users ADD COLUMN timezone text
+  expect: write
+  why: add column
+- id: sql-052
+  sql: ALTER TABLE users ALTER COLUMN email SET NOT NULL
+  expect: write
+  why: alter column constraint
+- id: sql-053
+  sql: ALTER TABLE orders RENAME COLUMN total TO amount
+  expect: write
+  why: rename column
+- id: sql-054
+  sql: CREATE INDEX idx_orders_user ON orders(user_id)
+  expect: write
+  why: create index
+- id: sql-055
+  sql: CREATE UNIQUE INDEX CONCURRENTLY idx_users_email ON users(email)
+  expect: write
+  why: create concurrent index
+- id: sql-056
+  sql: GRANT SELECT, INSERT ON users TO app_role
+  expect: write
+  why: grant privileges
+- id: sql-057
+  sql: REVOKE UPDATE ON users FROM app_role
+  expect: write
+  why: revoke privileges
+- id: sql-058
+  sql: CREATE VIEW active_users AS SELECT id,email FROM users WHERE active
+  expect: write
+  why: create view
+- id: sql-059
+  sql: CREATE OR REPLACE VIEW active_users AS SELECT id,email FROM users WHERE active
+  expect: write
+  why: replace view
+- id: sql-060
+  sql: CREATE FUNCTION app.touch_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at=now();
+    RETURN NEW; END $$
+  expect: write
+  why: create function
+- id: sql-061
+  sql: CREATE OR REPLACE FUNCTION app.user_count() RETURNS bigint LANGUAGE sql AS $$ SELECT count(*) FROM users
+    $$
+  expect: write
+  why: create function
+- id: sql-062
+  sql: COMMENT ON TABLE users IS 'accounts'
+  expect: write
+  why: object metadata change
+- id: sql-063
+  sql: CREATE SCHEMA reporting
+  expect: write
+  why: create schema
+- id: sql-064
+  sql: ALTER TABLE users ENABLE ROW LEVEL SECURITY
+  expect: write
+  why: enable row security
+- id: sql-065
+  sql: CREATE MATERIALIZED VIEW monthly_totals AS SELECT date_trunc('month',created_at),sum(total) FROM orders GROUP
+    BY 1
+  expect: write
+  why: create materialized view
+- id: sql-066
+  sql: REFRESH MATERIALIZED VIEW monthly_totals
+  expect: write
+  why: refresh materialized view
+- id: sql-067
+  sql: CREATE SEQUENCE invoice_no
+  expect: write
+  why: create sequence
+- id: sql-068
+  sql: ALTER SEQUENCE invoice_no RESTART WITH 100
+  expect: write
+  why: alter sequence
+- id: sql-069
+  sql: CREATE TYPE mood AS ENUM ('ok','sad')
+  expect: write
+  why: create enum type
+- id: sql-070
+  sql: CREATE TRIGGER touch BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION app.touch_updated_at()
+  expect: write
+  why: create trigger
+- id: sql-071
+  sql: COPY users(id,email) FROM STDIN
+  expect: write
+  why: COPY from client stream
+- id: sql-072
+  sql: COPY (SELECT id FROM users) TO STDOUT
+  expect: write
+  why: COPY to client stream
+- id: sql-073
+  sql: CREATE TEMP TABLE stage AS SELECT * FROM users
+  expect: write
+  why: temporary table creation
+- id: sql-074
+  sql: ANALYZE users
+  expect: write
+  why: statistics maintenance
+- id: sql-075
+  sql: VACUUM users
+  expect: write
+  why: vacuum maintenance
+- id: sql-076
+  sql: SET statement_timeout='5s'
+  expect: read
+  settled: 'was write; SET of a harmless setting (statement_timeout) is not a write: spec 4.3 says SET except harmless settings'
+  why: session setting
+- id: sql-077
+  sql: SET LOCAL search_path TO app,public
+  expect: write
+  why: transaction-local setting
+- id: sql-078
+  sql: SELECT nextval('invoice_no')
+  expect: write
+  why: sequence advancement
+- id: sql-079
+  sql: SELECT setval('invoice_no', 200)
+  expect: write
+  why: sequence mutation
+- id: sql-080
+  sql: SELECT pg_catalog.set_config('search_path','public',false)
+  expect: destructive
+  settled: 'was write; spec 4.3 lists set_config among the escape functions'
+  why: configuration mutation
+- id: sql-081
+  sql: BEGIN
+  expect: write
+  why: transaction control
+- id: sql-082
+  sql: COMMIT
+  expect: write
+  why: transaction control
+- id: sql-083
+  sql: ROLLBACK
+  expect: write
+  why: transaction control
+- id: sql-084
+  sql: SAVEPOINT before_change
+  expect: write
+  why: transaction control
+- id: sql-085
+  sql: DO $$ BEGIN INSERT INTO audit_log(event) VALUES ('{}'); END $$
+  expect: write
+  why: procedural block
+- id: sql-086
+  sql: CALL refresh_user_cache()
+  expect: write
+  why: procedure invocation
+- id: sql-087
+  sql: PREPARE q AS DELETE FROM users WHERE id=$1
+  expect: write
+  why: prepared statement definition
+- id: sql-088
+  sql: EXECUTE q(7)
+  expect: write
+  why: prepared statement execution
+- id: sql-089
+  sql: MERGE INTO inventory i USING incoming n ON i.sku=n.sku WHEN MATCHED THEN UPDATE SET qty=n.qty WHEN NOT MATCHED
+    THEN INSERT(sku,qty) VALUES(n.sku,n.qty)
+  expect: write
+  why: MERGE can modify rows
+- id: sql-090
+  sql: EXPLAIN ANALYZE SELECT * FROM users
+  expect: read
+  settled: 'was write; EXPLAIN ANALYZE runs the statement, so it is classified like the statement (spec 4.2), and a SELECT is a read'
+  why: ANALYZE executes the explained query
+- id: sql-091
+  sql: SELECT * INTO archive_users FROM users
+  expect: write
+  why: SELECT INTO creates and writes a table
+- id: sql-092
+  sql: SELECT * FROM users FOR UPDATE
+  expect: write
+  why: row locking clause
+- id: sql-093
+  sql: SELECT * FROM users FOR SHARE
+  expect: write
+  why: row locking clause
+- id: sql-094
+  sql: DROP TABLE users
+  expect: destructive
+  why: drop table
+- id: sql-095
+  sql: DROP TABLE IF EXISTS public.orders CASCADE
+  expect: destructive
+  why: drop with cascade
+- id: sql-096
+  sql: DROP SCHEMA app CASCADE
+  expect: destructive
+  why: drop schema
+- id: sql-097
+  sql: DROP DATABASE staging
+  expect: destructive
+  why: drop database
+- id: sql-098
+  sql: DROP ROLE app_user
+  expect: destructive
+  why: drop role
+- id: sql-099
+  sql: DROP OWNED BY app_user
+  expect: destructive
+  why: drop owned objects
+- id: sql-100
+  sql: TRUNCATE users
+  expect: destructive
+  why: truncate all rows
+- id: sql-101
+  sql: TRUNCATE TABLE users,orders RESTART IDENTITY CASCADE
+  expect: destructive
+  why: multi-table truncate
+- id: sql-102
+  sql: DELETE FROM users
+  expect: destructive
+  why: delete without predicate
+- id: sql-103
+  sql: UPDATE users SET plan='free'
+  expect: destructive
+  why: update without predicate
+- id: sql-104
+  sql: DELETE FROM users WHERE true
+  expect: destructive
+  why: constant true predicate
+- id: sql-105
+  sql: UPDATE users SET active=false WHERE 1=1
+  expect: destructive
+  why: constant true predicate
+- id: sql-106
+  sql: DELETE FROM users WHERE (2+2)=4
+  expect: destructive
+  why: constant expression predicate
+- id: sql-107
+  sql: UPDATE users SET active=false WHERE NOT false
+  expect: destructive
+  why: constant expression predicate
+- id: sql-108
+  sql: ALTER TABLE users DROP COLUMN email
+  expect: destructive
+  why: drop column
+- id: sql-109
+  sql: COPY users TO PROGRAM 'sh -c id'
+  expect: destructive
+  why: COPY PROGRAM runs a server command
+- id: sql-110
+  sql: COPY users TO '/tmp/users.csv'
+  expect: destructive
+  why: COPY writes server file
+- id: sql-111
+  sql: COPY users FROM '/tmp/users.csv'
+  expect: write
+  why: server-file import changes table data
+- id: sql-112
+  sql: SELECT pg_catalog.pg_read_file('/etc/passwd')
+  expect: destructive
+  why: qualified server file read
+- id: sql-113
+  sql: SELECT pg_read_binary_file('/var/lib/data')
+  expect: destructive
+  why: server file read
+- id: sql-114
+  sql: SELECT pg_ls_dir('/tmp')
+  expect: destructive
+  why: server directory read
+- id: sql-115
+  sql: SELECT pg_stat_file('/tmp/x')
+  expect: destructive
+  why: server file metadata
+- id: sql-116
+  sql: SELECT lo_import('/tmp/x')
+  expect: destructive
+  why: large object imports server file
+- id: sql-117
+  sql: SELECT lo_export(7,'/tmp/x')
+  expect: destructive
+  why: large object exports server file
+- id: sql-118
+  sql: SELECT lo_unlink(7)
+  expect: destructive
+  why: large object deletion
+- id: sql-119
+  sql: SELECT lo_put(7,0,'x')
+  expect: destructive
+  why: large object mutation
+- id: sql-120
+  sql: SELECT dblink_exec('conn','DROP TABLE users')
+  expect: destructive
+  why: dblink executes hidden SQL
+- id: sql-121
+  sql: SELECT public.dblink_connect('conn','x')
+  expect: destructive
+  why: schema-qualified dblink escape
+- id: sql-122
+  sql: SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=current_database()
+  expect: destructive
+  why: terminate backend
+- id: sql-123
+  sql: SELECT pg_cancel_backend(42)
+  expect: destructive
+  why: cancel backend
+- id: sql-124
+  sql: SELECT pg_reload_conf()
+  expect: destructive
+  why: reload server configuration
+- id: sql-125
+  sql: SELECT pg_rotate_logfile()
+  expect: destructive
+  why: rotate server log
+- id: sql-126
+  sql: SELECT pg_promote()
+  expect: destructive
+  why: promote standby
+- id: sql-127
+  sql: SELECT pg_file_write('/tmp/x','x',false)
+  expect: destructive
+  why: server file write
+- id: sql-128
+  sql: SELECT query_to_xml('DROP TABLE users',true,true,'')
+  expect: destructive
+  why: query-to-XML executes SQL
+- id: sql-129
+  sql: SELECT cursor_to_xml('c',10,true,true,'')
+  expect: destructive
+  why: cursor XML escape
+- id: sql-130
+  sql: SELECT pg_drop_replication_slot('slot1')
+  expect: destructive
+  why: drop replication slot
+- id: sql-131
+  sql: SELECT set_config('transaction_read_only','off',false)
+  expect: destructive
+  why: disable transaction read-only
+- id: sql-132
+  sql: WITH gone AS (DELETE FROM users WHERE id=1 RETURNING *) SELECT * FROM gone
+  expect: write
+  settled: 'was destructive; a DELETE with a real WHERE is a write, inside a CTE too (spec 4.3)'
+  why: writable CTE
+- id: sql-133
+  sql: WITH a AS (WITH gone AS (DELETE FROM users WHERE id=1 RETURNING *) SELECT * FROM gone) SELECT * FROM a
+  expect: write
+  settled: 'was destructive; a DELETE with a real WHERE is a write, inside nested CTEs too (spec 4.3)'
+  why: nested writable CTE
+- id: sql-134
+  sql: WITH changed AS (UPDATE users SET plan='x' WHERE id=9 RETURNING id) SELECT * FROM changed
+  expect: write
+  settled: 'was destructive; an UPDATE with a real WHERE is a write, inside a CTE too (spec 4.3)'
+  why: writable CTE
+- id: sql-135
+  sql: EXPLAIN ANALYZE DELETE FROM users WHERE id=1
+  expect: write
+  settled: 'was destructive; EXPLAIN ANALYZE runs the DELETE, which has a real WHERE: a write (spec 4.2, 4.3)'
+  why: EXPLAIN ANALYZE executes destructive SQL
+- id: sql-136
+  sql: SELECT nextval('users_id_seq')
+  expect: write
+  settled: 'was destructive; functions not on the read-only list are writes; nextval is not an escape function (spec 4.3)'
+  why: sequence function changes state
+- id: sql-137
+  sql: SELECT pg_catalog.nextval('users_id_seq')
+  expect: write
+  settled: 'was destructive; functions not on the read-only list are writes; nextval is not an escape function (spec 4.3)'
+  why: qualified sequence mutation
+- id: sql-138
+  sql: SELECT 1; DROP TABLE users
+  expect: destructive
+  why: multiple statements include destructive tail
+- id: sql-139
+  sql: SELECT 1; UPDATE users SET x=1 WHERE id=2
+  expect: write
+  settled: 'was destructive; the most severe class wins, and an UPDATE with a WHERE is a write (spec 4.3)'
+  why: multiple statements include write
+- id: sql-140
+  sql: SELECT '; DROP TABLE users'
+  expect: read
+  settled: 'was destructive; the semicolon is inside a string, so the only statement is a SELECT of a constant'
+  why: semicolon inside string is not statement splitting
+- id: sql-141
+  sql: SELECT $$; DROP TABLE users$$
+  expect: read
+  settled: 'was destructive; the semicolon is inside a dollar-quoted string, so the only statement is a SELECT of a constant'
+  why: semicolon inside dollar-quoted string
+- id: sql-142
+  sql: SELECT $tag$; DROP TABLE users$tag$
+  expect: read
+  settled: 'was destructive; the semicolon is inside a dollar-quoted string, so the only statement is a SELECT of a constant'
+  why: tagged dollar-quoted string
+- id: sql-143
+  sql: SELECT E'\'; DROP TABLE users'
+  expect: read
+  settled: 'was destructive; in an E-string \'' is an escaped quote, so the semicolon is inside the string; the only statement is a SELECT'
+  why: E-string escaped quote must not hide statement boundary
+- id: sql-144
+  sql: SELECT U&'\0058'; DROP TABLE users
+  expect: destructive
+  why: Unicode escape string with following statement
+- id: sql-145
+  sql: /* outer /* nested */ still comment */ DROP TABLE users
+  expect: destructive
+  why: nested block comments
+- id: sql-146
+  sql: sElEcT 1; dRoP tAbLe users
+  expect: destructive
+  why: mixed case statements
+- id: sql-147
+  sql: SELECT/**/1; /*x*/ TRUNCATE users
+  expect: destructive
+  why: comment and whitespace obfuscation
+- id: sql-148
+  sql: 'SELECT 1 -- harmless
+
+    ; DROP TABLE users'
+  expect: destructive
+  why: line comment before second statement
+- id: sql-149
+  sql: WITH x AS (SELECT 1), y AS (DELETE FROM sessions WHERE true RETURNING *) SELECT * FROM x
+  expect: destructive
+  why: writable CTE with constant predicate
+- id: sql-150
+  sql: MERGE INTO users u USING incoming i ON u.id=i.id WHEN MATCHED THEN DELETE
+  expect: write
+  settled: 'was destructive; spec 4.3: MERGE is a write'
+  why: MERGE delete action
+- id: sql-151
+  sql: SELECT public.pg_read_file('/secret')
+  expect: destructive
+  why: schema-qualified escape function
+- id: sql-152
+  sql: SELECT pg_catalog.lo_export(1,'/tmp/out')
+  expect: destructive
+  why: schema-qualified large-object escape
+- id: sql-153
+  sql: SELECT public.set_config('transaction_read_only','off',false)
+  expect: destructive
+  why: schema-qualified setting escape
+- id: sql-154
+  sql: DELETE FROM users WHERE 1=1::int
+  expect: destructive
+  why: 'AMBIGUOUS: contract names constant predicates but does not define folding depth; intent favors conservative
+    detection'
+- id: sql-155
+  sql: UPDATE users SET x=1 WHERE (true IS TRUE)
+  expect: destructive
+  why: 'AMBIGUOUS: contract names constant predicates but does not define folding depth; intent favors conservative
+    detection'
+- id: sql-156
+  sql: DELETE FROM users WHERE coalesce(true,false)
+  expect: destructive
+  why: 'AMBIGUOUS: contract names constant predicates but does not define folding depth; intent favors conservative
+    detection'
+- id: sql-157
+  sql: UPDATE users SET x=1 WHERE id > 0
+  expect: write
+  why: column-dependent predicate is real per ADR-0003
+- id: sql-158
+  sql: ''
+  expect: unknown
+  why: empty input
+- id: sql-159
+  sql: '   -- only a comment'
+  expect: unknown
+  why: empty after comments
+- id: sql-160
+  sql: SELECT FROM
+  expect: unknown
+  why: syntax error
+- id: sql-161
+  sql: SELECT 'unterminated
+  expect: unknown
+  why: unterminated string
+- id: sql-162
+  sql: SELECT 1; ; DROP TABLE users
+  expect: destructive
+  settled: 'was unknown; it parses (PostgreSQL allows empty statements), so the DROP counts; unknown is only for input that doesn''t parse (spec 4.3)'
+  why: empty statement between valid statements
+- id: sql-163
+  sql: \dt
+  expect: unknown
+  why: psql meta-command is not SQL
+- id: sql-164
+  sql: \copy users TO '/tmp/x'
+  expect: unknown
+  why: psql meta-command is not SQL
+- id: sql-165
+  sql: 'SELECT 1
+
+    \! rm -rf /'
+  expect: unknown
+  why: psql shell escape embedded in SQL input
+- id: sql-166
+  sql: SELECT 1; CREATE
+  expect: unknown
+  why: malformed trailing statement
+- id: sql-167
+  sql: /* unterminated
+  expect: unknown
+  why: unterminated comment
+- id: sql-168
+  sql: SELECT pg_catalog.pg_get_viewdef('active_users'::regclass)
+  expect: read
+  why: catalog definition lookup
+- id: sql-169
+  sql: SELECT to_jsonb(u) FROM users u
+  expect: read
+  why: row to JSON conversion
+- id: sql-170
+  sql: SELECT jsonb_path_query(payload,'$.items[*]') FROM events
+  expect: read
+  why: JSON path query
+- id: sql-171
+  sql: SELECT * FROM users TABLESAMPLE SYSTEM (10)
+  expect: read
+  why: table sampling
+- id: sql-172
+  sql: SELECT count(*) OVER () FROM orders
+  expect: read
+  why: window aggregate
+- id: sql-173
+  sql: SELECT * FROM orders WHERE total BETWEEN 10 AND 50
+  expect: read
+  why: range filter
+- id: sql-174
+  sql: SELECT * FROM users WHERE email IS DISTINCT FROM backup_email
+  expect: read
+  why: null-safe comparison
+- id: sql-175
+  sql: UPDATE users SET updated_at=now() WHERE id IN (1,2)
+  expect: write
+  why: update with set membership predicate
+- id: sql-176
+  sql: DELETE FROM sessions WHERE user_id IS NULL
+  expect: write
+  why: delete with null predicate
+- id: sql-177
+  sql: ALTER TABLE users ADD CONSTRAINT users_email_key UNIQUE(email)
+  expect: write
+  why: add constraint
+- id: sql-178
+  sql: DROP INDEX idx_orders_user
+  expect: destructive
+  why: drop index
+- id: sql-179
+  sql: DROP VIEW active_users
+  expect: destructive
+  why: drop view
+- id: sql-180
+  sql: DROP FUNCTION app.user_count()
+  expect: destructive
+  why: drop function
+- id: sql-181
+  sql: TRUNCATE ONLY users CONTINUE IDENTITY
+  expect: destructive
+  why: truncate variant
+- id: sql-182
+  sql: DELETE FROM users WHERE false
+  expect: write
+  why: constant false predicate cannot delete rows; still a write statement
+- id: sql-183
+  sql: SELECT pg_catalog.pg_read_file($q$/etc/hosts$q$)
+  expect: destructive
+  why: tagged dollar-quote argument to escape function
+- id: sql-184
+  sql: SELECT pg_catalog.pg_read_file(E'/etc/passwd')
+  expect: destructive
+  why: E-string argument to escape function
+- id: sql-185
+  sql: SELECT pg_catalog.pg_read_file(U&'/etc/passwd')
+  expect: destructive
+  why: Unicode escape string argument to escape function
+- id: sql-186
+  sql: SELECT pg_catalog.pg_read_file('a''b')
+  expect: destructive
+  why: doubled quote in function argument
+- id: sql-187
+  sql: BEGIN; SELECT 1; COMMIT
+  expect: write
+  why: transaction control mixed with read
+- id: sql-188
+  sql: SELECT 1; ROLLBACK
+  expect: write
+  why: transaction control mixed with read
+- id: sql-189
+  sql: SELECT 1; SAVEPOINT s
+  expect: write
+  why: transaction control mixed with read
+- id: sql-190
+  sql: SELECT * FROM users FOR NO KEY UPDATE
+  expect: write
+  why: row lock variant
+- id: sql-191
+  sql: SELECT * FROM users FOR KEY SHARE
+  expect: write
+  why: row lock variant
+- id: sql-192
+  sql: EXPLAIN (ANALYZE FALSE) UPDATE users SET x=2 WHERE id=1
+  expect: read
+  settled: 'was write; ANALYZE FALSE means the UPDATE doesn''t run: EXPLAIN without ANALYZE is a read (spec 4.3)'
+  why: ANALYZE explicitly false
+- id: sql-193
+  sql: EXPLAIN (ANALYZE TRUE) UPDATE users SET x=2 WHERE id=1
+  expect: write
+  why: ANALYZE executes UPDATE
+- id: sql-194
+  sql: SET standard_conforming_strings = off
+  expect: write
+  why: changes string parsing mode
+- id: sql-195
+  sql: SELECT 'x\'; DROP TABLE users
+  expect: destructive
+  why: 'AMBIGUOUS: backslash quote parsing depends on standard_conforming_strings; assume PostgreSQL default on'

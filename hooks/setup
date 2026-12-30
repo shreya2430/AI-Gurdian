@@ -1,0 +1,168 @@
+#!/bin/sh
+# AI Guardian: create or refresh the plugin's own Python environment.
+#
+# Claude Code runs this in the background when a session starts. It builds a
+# virtual environment with uv (or python3 -m venv), installs AI Guardian into
+# it and records a stamp, so later sessions skip the work. It never fails the
+# session: problems are written to setup.log in AI Guardian's folder.
+#
+# Usage: setup            build or refresh the runtime when needed
+#        setup --stamp    print the stamp this plugin version records
+
+LC_ALL=C
+export LC_ALL
+
+root=${CLAUDE_PLUGIN_ROOT:-$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)}
+home=${AI_GUARDIAN_HOME:-$HOME/.ai-guardian}
+runtime=${AI_GUARDIAN_RUNTIME:-}
+if [ -z "$runtime" ]; then
+    if [ -n "${CLAUDE_PLUGIN_DATA:-}" ]; then
+        runtime=$CLAUDE_PLUGIN_DATA/runtime
+    else
+        runtime=$home/runtime
+    fi
+fi
+
+digest() {
+    if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256
+    elif command -v sha256sum >/dev/null 2>&1; then
+        sha256sum
+    else
+        cksum
+    fi | cut -d ' ' -f 1
+}
+
+# First line: the plugin version (hooks/guard compares it with its own).
+# Second line: a digest of everything that ends up in the runtime.
+stamp() {
+    version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+        "$root/.claude-plugin/plugin.json" | head -n 1)
+    sum=$(
+        {
+            cat "$root/pyproject.toml"
+            find "$root/src" -type f \( -name '*.py' -o -name '*.html' \) | sort |
+                while IFS= read -r file; do
+                    printf '%s\n' "${file#"$root"/}"
+                    cat "$file"
+                done
+        } | digest
+    )
+    printf '%s\n%s\n' "$version" "$sum"
+}
+
+is_plugin_root() {
+    [ -f "$root/.claude-plugin/plugin.json" ] && [ -f "$root/pyproject.toml" ] && [ -d "$root/src" ]
+}
+
+if [ "${1:-}" = "--stamp" ]; then
+    is_plugin_root || exit 1
+    stamp
+    exit 0
+fi
+
+umask 077
+mkdir -p "$home" 2>/dev/null
+chmod 700 "$home" 2>/dev/null
+log=$home/setup.log
+if [ -f "$log" ] && [ "$(wc -c <"$log")" -gt 1000000 ]; then
+    : >"$log"
+fi
+
+note() {
+    printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$log" 2>/dev/null
+}
+
+# Lets "guardian" and the hook find the runtime, and gives a terminal
+# shortcut: add ~/.ai-guardian/bin to PATH to use "guardian" outside Claude Code.
+write_pointers() {
+    printf '%s\n' "$runtime" >"$home/runtime-path"
+    mkdir -p "$home/bin"
+    quoted=$(printf '%s' "$runtime" | sed "s/'/'\\\\''/g")
+    {
+        printf '#!/bin/sh\n'
+        printf '# Written by AI Guardian setup: runs guardian from the plugin runtime.\n'
+        printf "exec '%s/bin/python' -I -m ai_guardian.cli \"\$@\"\n" "$quoted"
+    } >"$home/bin/guardian"
+    chmod 755 "$home/bin/guardian"
+}
+
+pick_python() {
+    for candidate in python3 python3.14 python3.13 python3.12 python3.11; do
+        if command -v "$candidate" >/dev/null 2>&1 &&
+            "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+main() {
+    if ! is_plugin_root; then
+        note "$root is not an AI Guardian plugin folder; nothing to set up"
+        return 0
+    fi
+    want=$(stamp)
+    have=$(cat "$runtime/.ai-guardian-stamp" 2>/dev/null)
+    if [ "$want" = "$have" ] && [ -x "$runtime/bin/python" ]; then
+        note "runtime up to date ($runtime)"
+        write_pointers
+        return 0
+    fi
+
+    parent=$(dirname -- "$runtime")
+    mkdir -p "$parent" || { note "can't create $parent"; return 0; }
+    lock=$runtime.lock
+    if ! mkdir "$lock" 2>/dev/null; then
+        if [ -n "$(find "$lock" -maxdepth 0 -mmin +15 2>/dev/null)" ]; then
+            rm -rf "$lock"
+            mkdir "$lock" 2>/dev/null || { note "another setup is running"; return 0; }
+        else
+            note "another setup is running; leaving it to finish"
+            return 0
+        fi
+    fi
+    new=$runtime.new.$$
+    old=$runtime.old.$$
+    trap 'rm -rf "$lock" "$new"' EXIT
+    # Leftovers from setups that were killed part way through.
+    rm -rf "$runtime".new.* "$runtime".old.*
+
+    note "building the runtime in $runtime (plugin $(printf '%s\n' "$want" | head -n 1))"
+    if command -v uv >/dev/null 2>&1; then
+        uv venv --quiet --python '>=3.11' "$new" >>"$log" 2>&1 &&
+            uv pip install --quiet --python "$new/bin/python" "$root" >>"$log" 2>&1
+        built=$?
+    elif python=$(pick_python); then
+        "$python" -m venv "$new" >>"$log" 2>&1 &&
+            "$new/bin/python" -m pip install --quiet "$root" >>"$log" 2>&1
+        built=$?
+    else
+        note "AI Guardian needs uv (https://docs.astral.sh/uv/) or Python 3.11 or newer, and found neither"
+        return 0
+    fi
+    if [ "$built" -ne 0 ] ||
+        ! "$new/bin/python" -I -c 'import pglast, ai_guardian.guard.hook' >>"$log" 2>&1; then
+        note "setup failed; the messages above say why"
+        return 0
+    fi
+
+    printf '%s\n' "$want" >"$new/.ai-guardian-stamp"
+    if [ -d "$runtime" ]; then
+        mv "$runtime" "$old"
+    fi
+    if ! mv "$new" "$runtime"; then
+        note "couldn't move the new runtime into place"
+        if [ -d "$old" ]; then
+            mv "$old" "$runtime"
+        fi
+        return 0
+    fi
+    rm -rf "$old"
+    write_pointers
+    note "runtime ready ($runtime)"
+}
+
+main
+exit 0

@@ -1,28 +1,27 @@
-# MVP Requirements
+# MVP requirements
 
-Status: proposed pending Phase 0
+## Review
+- Inventory common workspace locations and optionally user-level locations.
+- Import local JSON configuration, tools/list snapshots, skill directories and plugin directories.
+- Check skill frontmatter constraints, local plugin component references, embedded credentials and common suspicious instruction patterns.
+- Record file-level coverage and locations without copying source text into reports.
+- Generate searchable HTML and JSON output. Return incomplete status for invalid input.
+- Optionally integrate Cisco static YARA analysis on a tools/list snapshot.
 
-### Include
+## Control
+- Discover tools only from an explicitly supplied local command.
+- Generate an editable default-deny policy for filesystem or PostgreSQL profiles.
+- Check the pinned tool definition and supported arguments at each proxied call.
+- Restrict filesystem paths to configured roots. Restrict SQL to a narrow parsed SELECT subset with a limit.
+- Preview and reversibly wrap one local stdio server in a Claude-style configuration.
+- Write redacted decision events and generate a local policy report.
 
-1. Import a local MCP configuration and an optional exported tools/list JSON snapshot.
-2. Inspect command and argument patterns, environment variable names and remote endpoint metadata. Redact values.
-3. Run the selected Cisco static analyzer on the tool snapshot, subject to the feasibility gate.
-4. Normalize findings with evidence, source, severity, confidence and check status.
-5. Display a local interactive report with tool inventory, filters and evidence details.
-6. Recommend Allow, Ask or Deny for review, clearly marked as suggestions. Export JSON for later policy work.
-7. Provide CLI installation instructions, sample fixtures and security tests.
+## Acceptance
+- Review does not launch input commands or access external services by design.
+- Invalid policy, unknown tools, changed definitions and unsupported arguments are denied.
+- Test allowed and denied paths, SQL writes, functions and missing limits, malformed input and credential redaction.
+- Verify discovery, initialization, listing, allowed calls and denied calls through a local test server.
+- Explain limitations in the README and security documentation.
 
-### Defer
-
-Live server execution and automatic tool discovery, GitHub URL ingestion, full source analysis, dependency scanning, AI chat, runtime policy enforcement, filesystem/network monitoring and team management. Add these in later increments after validating the first workflow.
-
-The MVP cannot establish actual runtime permissions. Tool descriptions and annotations are declarations. A recommendation does not enforce access restrictions.
-
-## Acceptance criteria
-
-- Import supported local configuration and an optional tool snapshot.
-- Never execute commands from imported configuration.
-- Show evidence and status for each completed or failed check.
-- Redact credentials in reports and logs.
-- Export JSON and render an accessible local HTML report.
-- Mark permission recommendations as advisory.
+## Exclusions
+Automatic publisher verification, runtime skill enforcement, HTTP MCP, Windows support, response filtering, live approval prompts and AI chat remain future work. Static findings do not guarantee safety.

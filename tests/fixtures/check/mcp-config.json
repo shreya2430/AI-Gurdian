@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "production-neon": {
+      "url": "https://mcp.neon.tech/http",
+      "headers": {
+        "Authorization": "Bearer fixture_token_value_123456"
+      }
+    },
+    "local-postgres": {
+      "command": "npx",
+      "args": ["@modelcontextprotocol/server-postgres", "postgres://user:fixture-password@localhost/db"]
+    }
+  }
+}

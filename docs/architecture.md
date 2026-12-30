@@ -1,22 +1,29 @@
 # Architecture
 
-Status: proposed
+## Review path
 
-CLI and local report → scan service → input validation and redaction → analyzers → findings and coverage → report and JSON export.
+CLI → bounded local artifact reader → format checks and pattern rules → findings and coverage → HTML / JSON.
 
-The scan service calls a Cisco adapter through a small internal interface. A configuration analyzer handles our own local rules. Future analyzers can implement the same interface.
+The reader skips symlinks and common dependency directories. It limits file size and directory entries. Skill frontmatter uses safe YAML loading. Plugin references are checked for local containment. Source text is not included in reports.
 
-### Components
+An optional Cisco adapter invokes the installed CLI in a temporary working directory with a minimal environment and static YARA selected. OS-level network isolation remains an operator responsibility.
 
-- **Input layer** reads supported JSON, enforces size limits and records artifact hashes.
-- **Cisco adapter** selects approved analyzers, maps results and reports failures. Run in a constrained subprocess if needed for environment isolation.
-- **Configuration analyzer** flags broad filesystem arguments, secret-bearing values and risky launch settings without running commands.
-- **Findings model** records rule ID, analyzer/version, severity, confidence, evidence reference, explanation and recommendation.
-- **Coverage model** records each check as completed, partial, failed, skipped or unsupported. Preserve per-analyzer errors after redaction.
-- **Report** renders escaped evidence and searchable findings. Start with self-contained HTML and a Typer CLI. Add FastAPI or React only when interactions justify them.
+## Control path
 
-Python, Pydantic and pytest are the initial stack. Keep core logic independent of the UI. SQLite is deferred until scan history is needed.
+Client → Guardian stdio proxy → selected MCP server.
 
-### Trust boundaries
+The proxy filters tools/list against policy and full-definition hashes. Each tools/call is checked against the allowlist, observed hash and profile constraints. Decisions are recorded without argument values. The proxy accepts a limited set of JSON-RPC methods and rejects unsupported requests.
 
-Treat imported configurations and tool descriptions as untrusted. Never execute commands from imported configurations during MVP scans. Avoid resolving secret variables. Bound input sizes and processing time. Escape HTML and exclude secrets from reports and logs. Disable network access during offline scans and verify this with tests. Do not treat a failed check as clean.
+## Modules
+- inventory.py discovers common local integration locations.
+- review.py handles parsing, findings, coverage and HTML.
+- cisco.py translates optional Cisco output.
+- policy.py validates policies, filesystem arguments and parsed PostgreSQL expressions.
+- proxy.py mediates stdio requests and logs decisions.
+- discovery.py explicitly starts a selected server to fetch tool definitions.
+- configure.py previews and applies reversible client configuration changes.
+- cli.py connects the workflows.
+
+## Boundaries
+
+The user chooses trusted server commands, policy files and output locations. Server responses and tool descriptions are untrusted. The proxy does not sandbox the server process. A server can misrepresent its behavior. Path checks cannot eliminate filesystem races. SQL parsing cannot prove the safety of database objects. See SECURITY.md.

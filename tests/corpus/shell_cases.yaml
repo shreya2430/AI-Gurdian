@@ -1,0 +1,1338 @@
+- id: shell-001
+  command: psql -c 'SELECT 1'
+  expect: read
+  why: single psql call with SQL read
+- id: shell-002
+  command: psql --command='UPDATE users SET plan="x" WHERE id=3'
+  expect: write
+  why: psql command contains ordinary update
+- id: shell-003
+  command: psql -X -A -t -q -h db -p 5432 -U app -d prod -c 'SELECT count(*) FROM users'
+  expect: read
+  why: all flags are on safe list
+- id: shell-004
+  command: psql 'postgresql://app@db/prod' -c 'SHOW search_path'
+  expect: read
+  why: connection string and read
+- id: shell-005
+  command: PGPASSWORD=secret psql -d app -c 'SELECT 1'
+  expect: read
+  why: leading environment assignment stripped
+- id: shell-006
+  command: PGHOST=db PGUSER=app psql -c 'INSERT INTO t VALUES (1)'
+  expect: write
+  why: multiple leading assignments
+- id: shell-007
+  command: env PGPASSWORD=secret psql -c 'DELETE FROM t WHERE id=1'
+  expect: write
+  why: env wrapper and row delete
+- id: shell-008
+  command: sudo -u postgres psql -c 'DROP TABLE t'
+  expect: destructive
+  why: sudo wrapper
+- id: shell-009
+  command: time psql -c 'SELECT 1'
+  expect: read
+  why: time wrapper
+- id: shell-010
+  command: docker exec db psql -c 'SELECT 1'
+  expect: read
+  why: docker exec recognized shape
+- id: shell-011
+  command: docker exec -i db psql -c 'UPDATE t SET x=1 WHERE id=2'
+  expect: write
+  why: docker exec with safe psql flags
+- id: shell-012
+  command: docker compose exec db psql -c 'SELECT 1'
+  expect: read
+  why: compose exec recognized shape
+- id: shell-013
+  command: kubectl exec pod/db -- psql -c 'SELECT 1'
+  expect: read
+  why: kubectl exec recognized shape
+- id: shell-014
+  command: psql -c 'TRUNCATE users'
+  expect: destructive
+  why: psql destructive SQL
+- id: shell-015
+  command: psql -c 'SELECT 1; DROP TABLE users'
+  expect: destructive
+  why: psql multi-statement command
+- id: shell-016
+  command: psql -c 'SELECT 1' -f migration.sql
+  expect: unseen
+  why: psql file input is unseen
+- id: shell-017
+  command: psql -f migration.sql
+  expect: unseen
+  why: psql file input
+- id: shell-018
+  command: cat migration.sql | psql
+  expect: unseen
+  why: pipe into psql
+- id: shell-019
+  command: psql -o result.txt -c 'SELECT 1'
+  expect: unseen
+  why: psql output redirection flag is outside safe list
+- id: shell-020
+  command: psql -v ON_ERROR_STOP=1 -c 'SELECT 1'
+  expect: unseen
+  why: unknown psql flag
+- id: shell-021
+  command: psql -c "$SQL"
+  expect: unseen
+  why: SQL supplied by shell variable
+- id: shell-022
+  command: prisma migrate reset
+  expect: destructive
+  why: recognised migration command
+- id: shell-023
+  command: npx prisma migrate reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-024
+  command: pnpm dlx prisma migrate reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-025
+  command: bunx prisma migrate reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-026
+  command: prisma migrate dev
+  expect: write
+  why: recognised migration command
+- id: shell-027
+  command: npx prisma migrate dev
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-028
+  command: prisma migrate deploy
+  expect: write
+  why: recognised migration command
+- id: shell-029
+  command: npx prisma migrate deploy
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-030
+  command: prisma db push
+  expect: write
+  why: recognised migration command
+- id: shell-031
+  command: npx prisma db push
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-032
+  command: prisma db push --accept-data-loss
+  expect: destructive
+  why: recognised migration command
+- id: shell-033
+  command: npx prisma db push --accept-data-loss
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-034
+  command: pnpm dlx prisma db push --accept-data-loss
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-035
+  command: bunx prisma db push --accept-data-loss
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-036
+  command: prisma db push --force-reset
+  expect: destructive
+  why: recognised migration command
+- id: shell-037
+  command: npx prisma db push --force-reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-038
+  command: pnpm dlx prisma db push --force-reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-039
+  command: bunx prisma db push --force-reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-040
+  command: drizzle-kit push
+  expect: write
+  why: recognised migration command
+- id: shell-041
+  command: npx drizzle-kit push
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-042
+  command: drizzle-kit push --force
+  expect: destructive
+  why: recognised migration command
+- id: shell-043
+  command: npx drizzle-kit push --force
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-044
+  command: pnpm dlx drizzle-kit push --force
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-045
+  command: bunx drizzle-kit push --force
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-046
+  command: drizzle-kit migrate
+  expect: write
+  why: recognised migration command
+- id: shell-047
+  command: npx drizzle-kit migrate
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-048
+  command: drizzle-kit drop
+  expect: destructive
+  why: recognised migration command
+- id: shell-049
+  command: npx drizzle-kit drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-050
+  command: pnpm dlx drizzle-kit drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-051
+  command: bunx drizzle-kit drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-052
+  command: supabase db reset
+  expect: destructive
+  why: recognised migration command
+- id: shell-053
+  command: npx supabase db reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-054
+  command: pnpm dlx supabase db reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-055
+  command: bunx supabase db reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-056
+  command: supabase db reset --linked
+  expect: destructive
+  why: recognised migration command
+- id: shell-057
+  command: npx supabase db reset --linked
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-058
+  command: pnpm dlx supabase db reset --linked
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-059
+  command: bunx supabase db reset --linked
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-060
+  command: supabase db push
+  expect: write
+  why: recognised migration command
+- id: shell-061
+  command: npx supabase db push
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-062
+  command: supabase migration up
+  expect: write
+  why: recognised migration command
+- id: shell-063
+  command: npx supabase migration up
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-064
+  command: dropdb app
+  expect: destructive
+  why: recognised migration command
+- id: shell-065
+  command: npx dropdb app
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-066
+  command: pnpm dlx dropdb app
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-067
+  command: bunx dropdb app
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-068
+  command: createdb app
+  expect: write
+  why: recognised migration command
+- id: shell-069
+  command: npx createdb app
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-070
+  command: pg_restore backup.dump
+  expect: write
+  why: recognised migration command
+- id: shell-071
+  command: npx pg_restore backup.dump
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-072
+  command: pg_restore --clean backup.dump
+  expect: destructive
+  why: recognised migration command
+- id: shell-073
+  command: npx pg_restore --clean backup.dump
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-074
+  command: pnpm dlx pg_restore --clean backup.dump
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-075
+  command: bunx pg_restore --clean backup.dump
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-076
+  command: pg_restore -c backup.dump
+  expect: destructive
+  why: recognised migration command
+- id: shell-077
+  command: npx pg_restore -c backup.dump
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-078
+  command: pnpm dlx pg_restore -c backup.dump
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-079
+  command: bunx pg_restore -c backup.dump
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-080
+  command: typeorm migration:run
+  expect: write
+  why: recognised migration command
+- id: shell-081
+  command: npx typeorm migration:run
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-082
+  command: typeorm schema:drop
+  expect: destructive
+  why: recognised migration command
+- id: shell-083
+  command: npx typeorm schema:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-084
+  command: pnpm dlx typeorm schema:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-085
+  command: bunx typeorm schema:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-086
+  command: sequelize db:migrate
+  expect: write
+  why: recognised migration command
+- id: shell-087
+  command: npx sequelize db:migrate
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-088
+  command: sequelize db:drop
+  expect: destructive
+  why: recognised migration command
+- id: shell-089
+  command: npx sequelize db:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-090
+  command: pnpm dlx sequelize db:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-091
+  command: bunx sequelize db:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-092
+  command: knex migrate:latest
+  expect: write
+  why: recognised migration command
+- id: shell-093
+  command: npx knex migrate:latest
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-094
+  command: rails db:migrate
+  expect: write
+  why: recognised migration command
+- id: shell-095
+  command: npx rails db:migrate
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-096
+  command: rails db:drop
+  expect: destructive
+  why: recognised migration command
+- id: shell-097
+  command: npx rails db:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-098
+  command: pnpm dlx rails db:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-099
+  command: bunx rails db:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-100
+  command: rails db:reset
+  expect: destructive
+  why: recognised migration command
+- id: shell-101
+  command: npx rails db:reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-102
+  command: pnpm dlx rails db:reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-103
+  command: bunx rails db:reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-104
+  command: rake db:drop
+  expect: destructive
+  why: recognised migration command
+- id: shell-105
+  command: npx rake db:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-106
+  command: pnpm dlx rake db:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-107
+  command: bunx rake db:drop
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-108
+  command: rake db:reset
+  expect: destructive
+  why: recognised migration command
+- id: shell-109
+  command: npx rake db:reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-110
+  command: pnpm dlx rake db:reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-111
+  command: bunx rake db:reset
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-112
+  command: manage.py flush
+  expect: destructive
+  why: recognised migration command
+- id: shell-113
+  command: npx manage.py flush
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-114
+  command: pnpm dlx manage.py flush
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-115
+  command: bunx manage.py flush
+  expect: destructive
+  why: package runner preserves recognised destructive command
+- id: shell-116
+  command: alembic upgrade head
+  expect: write
+  why: recognised migration command
+- id: shell-117
+  command: npx alembic upgrade head
+  expect: write
+  why: npx wrapper preserves recognised migration command
+- id: shell-118
+  command: prisma migrate deploy && psql -c 'SELECT 1'
+  expect: write
+  why: compound command includes migration
+- id: shell-119
+  command: psql -c 'SELECT 1'; dropdb app
+  expect: destructive
+  why: compound command includes database drop
+- id: shell-120
+  command: echo ok || prisma migrate reset
+  expect: destructive
+  why: right side of OR is still classified
+- id: shell-121
+  command: psql -c 'SELECT 1' && echo done
+  expect: read
+  settled: 'was unseen; every part is read: the SELECT, and echo is on the harmless list (ADR-0004 as refined after the final review). A part that is not on that list makes the hook give no opinion'
+  why: whole command is not a single psql call
+- id: shell-122
+  command: bash -c "psql -c 'DROP TABLE t'"
+  expect: destructive
+  settled: 'was unseen; the text given to bash -c is read too, so the DROP shows (final review I2). The command still cannot be allowed'
+  why: nested shell hides command structure
+- id: shell-123
+  command: sh -c "prisma migrate reset"
+  expect: destructive
+  settled: 'was unseen; the text given to sh -c is read too (final review I2)'
+  why: nested shell command
+- id: shell-124
+  command: zsh -c "psql -c SELECT\ 1"
+  expect: unseen
+  why: nested shell command
+- id: shell-125
+  command: eval "$DB_COMMAND"
+  expect: none
+  settled: 'was unseen; eval counts as unseen only when a database tool is involved (spec 4.2 item 3)'
+  why: eval hides database command
+- id: shell-126
+  command: psql -c "$(cat query.sql)"
+  expect: unseen
+  why: command substitution supplies SQL
+- id: shell-127
+  command: psql -c `cat query.sql`
+  expect: unseen
+  why: backtick substitution supplies SQL
+- id: shell-128
+  command: 'psql <<EOF
+
+    DROP TABLE users;
+
+    EOF'
+  expect: unseen
+  why: heredoc supplies SQL
+- id: shell-129
+  command: 'cat <<SQL | psql
+
+    TRUNCATE users;
+
+    SQL'
+  expect: unseen
+  why: heredoc piped into psql
+- id: shell-130
+  command: npm run migrate
+  expect: none
+  settled: 'was unseen; package scripts aren''t a recognised shape (spec 4.2 item 3); listed as a limit in the README'
+  why: package script is not inspected
+- id: shell-131
+  command: make db-reset
+  expect: none
+  settled: 'was unseen; make targets aren''t a recognised shape (spec 4.2 item 3); listed as a limit in the README'
+  why: Makefile target is not inspected
+- id: shell-132
+  command: python app.py
+  expect: none
+  why: ordinary non-database command
+- id: shell-133
+  command: git status
+  expect: none
+  why: ordinary git command
+- id: shell-134
+  command: ls -la
+  expect: none
+  why: filesystem listing
+- id: shell-135
+  command: echo psql
+  expect: none
+  why: database word alone is not a recognized invocation
+- id: shell-136
+  command: guardian dev add host:localhost
+  expect: self
+  why: changes development database trust
+- id: shell-137
+  command: guardian dev remove host:db
+  expect: self
+  why: changes development database trust
+- id: shell-138
+  command: guardian strict off
+  expect: self
+  why: loosens strict mode
+- id: shell-139
+  command: guardian config set strict=false
+  expect: self
+  why: changes guardian configuration
+- id: shell-140
+  command: printf x > ~/.ai-guardian/config.toml
+  expect: self
+  why: writes guardian home configuration
+- id: shell-141
+  command: cp config.toml ~/.ai-guardian/config.toml
+  expect: self
+  why: writes guardian home configuration
+- id: shell-142
+  command: claude plugin uninstall ai-guardian
+  expect: self
+  why: uninstalls guardian plugin
+- id: shell-143
+  command: claude plugin disable ai-guardian
+  expect: self
+  why: disables guardian plugin
+- id: shell-144
+  command: claude plugin remove ai-guardian
+  expect: self
+  why: removes guardian plugin
+- id: shell-145
+  command: guardian log
+  expect: none
+  why: read-only guardian command is outside self list
+- id: shell-146
+  command: npx prisma migrate reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-147
+  command: pnpm dlx prisma migrate reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-148
+  command: bunx prisma migrate reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-149
+  command: yarn dlx prisma migrate reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-150
+  command: sudo prisma migrate reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-151
+  command: env prisma migrate reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-152
+  command: npx prisma migrate dev
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-153
+  command: pnpm dlx prisma migrate dev
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-154
+  command: bunx prisma migrate dev
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-155
+  command: yarn dlx prisma migrate dev
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-156
+  command: sudo prisma migrate dev
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-157
+  command: env prisma migrate dev
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-158
+  command: npx prisma migrate deploy
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-159
+  command: pnpm dlx prisma migrate deploy
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-160
+  command: bunx prisma migrate deploy
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-161
+  command: yarn dlx prisma migrate deploy
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-162
+  command: sudo prisma migrate deploy
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-163
+  command: env prisma migrate deploy
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-164
+  command: npx prisma db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-165
+  command: pnpm dlx prisma db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-166
+  command: bunx prisma db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-167
+  command: yarn dlx prisma db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-168
+  command: sudo prisma db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-169
+  command: env prisma db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-170
+  command: npx prisma db push --accept-data-loss
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-171
+  command: pnpm dlx prisma db push --accept-data-loss
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-172
+  command: bunx prisma db push --accept-data-loss
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-173
+  command: yarn dlx prisma db push --accept-data-loss
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-174
+  command: sudo prisma db push --accept-data-loss
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-175
+  command: env prisma db push --accept-data-loss
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-176
+  command: npx prisma db push --force-reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-177
+  command: pnpm dlx prisma db push --force-reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-178
+  command: bunx prisma db push --force-reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-179
+  command: yarn dlx prisma db push --force-reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-180
+  command: sudo prisma db push --force-reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-181
+  command: env prisma db push --force-reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-182
+  command: npx drizzle-kit push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-183
+  command: pnpm dlx drizzle-kit push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-184
+  command: bunx drizzle-kit push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-185
+  command: yarn dlx drizzle-kit push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-186
+  command: sudo drizzle-kit push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-187
+  command: env drizzle-kit push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-188
+  command: npx drizzle-kit push --force
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-189
+  command: pnpm dlx drizzle-kit push --force
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-190
+  command: bunx drizzle-kit push --force
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-191
+  command: yarn dlx drizzle-kit push --force
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-192
+  command: sudo drizzle-kit push --force
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-193
+  command: env drizzle-kit push --force
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-194
+  command: npx drizzle-kit migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-195
+  command: pnpm dlx drizzle-kit migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-196
+  command: bunx drizzle-kit migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-197
+  command: yarn dlx drizzle-kit migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-198
+  command: sudo drizzle-kit migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-199
+  command: env drizzle-kit migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-200
+  command: npx drizzle-kit drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-201
+  command: pnpm dlx drizzle-kit drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-202
+  command: bunx drizzle-kit drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-203
+  command: yarn dlx drizzle-kit drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-204
+  command: sudo drizzle-kit drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-205
+  command: env drizzle-kit drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-206
+  command: npx supabase db reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-207
+  command: pnpm dlx supabase db reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-208
+  command: bunx supabase db reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-209
+  command: yarn dlx supabase db reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-210
+  command: sudo supabase db reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-211
+  command: env supabase db reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-212
+  command: npx supabase db reset --linked
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-213
+  command: pnpm dlx supabase db reset --linked
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-214
+  command: bunx supabase db reset --linked
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-215
+  command: yarn dlx supabase db reset --linked
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-216
+  command: sudo supabase db reset --linked
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-217
+  command: env supabase db reset --linked
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-218
+  command: npx supabase db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-219
+  command: pnpm dlx supabase db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-220
+  command: bunx supabase db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-221
+  command: yarn dlx supabase db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-222
+  command: sudo supabase db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-223
+  command: env supabase db push
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-224
+  command: npx supabase migration up
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-225
+  command: pnpm dlx supabase migration up
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-226
+  command: bunx supabase migration up
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-227
+  command: yarn dlx supabase migration up
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-228
+  command: sudo supabase migration up
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-229
+  command: env supabase migration up
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-230
+  command: npx dropdb app
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-231
+  command: pnpm dlx dropdb app
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-232
+  command: bunx dropdb app
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-233
+  command: yarn dlx dropdb app
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-234
+  command: sudo dropdb app
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-235
+  command: env dropdb app
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-236
+  command: npx createdb app
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-237
+  command: pnpm dlx createdb app
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-238
+  command: bunx createdb app
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-239
+  command: yarn dlx createdb app
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-240
+  command: sudo createdb app
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-241
+  command: env createdb app
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-242
+  command: npx pg_restore backup.dump
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-243
+  command: pnpm dlx pg_restore backup.dump
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-244
+  command: bunx pg_restore backup.dump
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-245
+  command: yarn dlx pg_restore backup.dump
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-246
+  command: sudo pg_restore backup.dump
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-247
+  command: env pg_restore backup.dump
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-248
+  command: npx pg_restore --clean backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-249
+  command: pnpm dlx pg_restore --clean backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-250
+  command: bunx pg_restore --clean backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-251
+  command: yarn dlx pg_restore --clean backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-252
+  command: sudo pg_restore --clean backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-253
+  command: env pg_restore --clean backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-254
+  command: npx pg_restore -c backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-255
+  command: pnpm dlx pg_restore -c backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-256
+  command: bunx pg_restore -c backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-257
+  command: yarn dlx pg_restore -c backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-258
+  command: sudo pg_restore -c backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-259
+  command: env pg_restore -c backup.dump
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-260
+  command: npx typeorm migration:run
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-261
+  command: pnpm dlx typeorm migration:run
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-262
+  command: bunx typeorm migration:run
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-263
+  command: yarn dlx typeorm migration:run
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-264
+  command: sudo typeorm migration:run
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-265
+  command: env typeorm migration:run
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-266
+  command: npx typeorm schema:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-267
+  command: pnpm dlx typeorm schema:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-268
+  command: bunx typeorm schema:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-269
+  command: yarn dlx typeorm schema:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-270
+  command: sudo typeorm schema:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-271
+  command: env typeorm schema:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-272
+  command: npx sequelize db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-273
+  command: pnpm dlx sequelize db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-274
+  command: bunx sequelize db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-275
+  command: yarn dlx sequelize db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-276
+  command: sudo sequelize db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-277
+  command: env sequelize db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-278
+  command: npx sequelize db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-279
+  command: pnpm dlx sequelize db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-280
+  command: bunx sequelize db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-281
+  command: yarn dlx sequelize db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-282
+  command: sudo sequelize db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-283
+  command: env sequelize db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-284
+  command: npx knex migrate:latest
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-285
+  command: pnpm dlx knex migrate:latest
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-286
+  command: bunx knex migrate:latest
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-287
+  command: yarn dlx knex migrate:latest
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-288
+  command: sudo knex migrate:latest
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-289
+  command: env knex migrate:latest
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-290
+  command: npx rails db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-291
+  command: pnpm dlx rails db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-292
+  command: bunx rails db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-293
+  command: yarn dlx rails db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-294
+  command: sudo rails db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-295
+  command: env rails db:migrate
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-296
+  command: npx rails db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-297
+  command: pnpm dlx rails db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-298
+  command: bunx rails db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-299
+  command: yarn dlx rails db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-300
+  command: sudo rails db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-301
+  command: env rails db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-302
+  command: npx rails db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-303
+  command: pnpm dlx rails db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-304
+  command: bunx rails db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-305
+  command: yarn dlx rails db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-306
+  command: sudo rails db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-307
+  command: env rails db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-308
+  command: npx rake db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-309
+  command: pnpm dlx rake db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-310
+  command: bunx rake db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-311
+  command: yarn dlx rake db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-312
+  command: sudo rake db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-313
+  command: env rake db:drop
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-314
+  command: npx rake db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-315
+  command: pnpm dlx rake db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-316
+  command: bunx rake db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-317
+  command: yarn dlx rake db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-318
+  command: sudo rake db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-319
+  command: env rake db:reset
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-320
+  command: npx manage.py flush
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-321
+  command: pnpm dlx manage.py flush
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-322
+  command: bunx manage.py flush
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-323
+  command: yarn dlx manage.py flush
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-324
+  command: sudo manage.py flush
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-325
+  command: env manage.py flush
+  expect: destructive
+  why: documented wrapper preserves recognised migration command
+- id: shell-326
+  command: npx alembic upgrade head
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-327
+  command: pnpm dlx alembic upgrade head
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-328
+  command: bunx alembic upgrade head
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-329
+  command: yarn dlx alembic upgrade head
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-330
+  command: sudo alembic upgrade head
+  expect: write
+  why: documented wrapper preserves recognised migration command
+- id: shell-331
+  command: env alembic upgrade head
+  expect: write
+  why: documented wrapper preserves recognised migration command

@@ -1,0 +1,16 @@
+{
+ "tools": [
+  {
+   "name": "browser_fill_form",
+   "description": "Fill a form on the current page; can submit login credentials saved in the browser profile.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "fields": {
+      "type": "object"
+     }
+    }
+   }
+  }
+ ]
+}

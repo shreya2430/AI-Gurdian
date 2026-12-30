@@ -1,0 +1,69 @@
+{
+ "origin": "crystaldba/postgres-mcp@03c9b31 (source extraction)",
+ "tools": [
+  {
+   "name": "list_schemas",
+   "description": "List all schemas in the database",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "list_objects",
+   "description": "List objects in a schema",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "get_object_details",
+   "description": "Show detailed information about a database object",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "explain_query",
+   "description": "Explains the execution plan for a SQL query, showing how the database will execute it and provides detailed cost estimates.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "analyze_workload_indexes",
+   "description": "Analyze frequently executed queries in the database and recommend optimal indexes",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "analyze_query_indexes",
+   "description": "Analyze a list of (up to 10) SQL queries and recommend optimal indexes",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "analyze_db_health",
+   "description": "Analyzes database health. Here are the available health checks:\n- index - checks for invalid, duplicate, and bloated indexes\n- connection - checks the number of connection and their utilization\n- vacuum - checks vacuum health for transaction id wraparound\n- sequence - checks sequences at risk of exceeding their maximum value\n- replication - checks replication health including lag and slots\n- buffer - checks for buffer cache hit rates for indexes and tables\n- constraint - checks for invalid constraints\n- all - runs all checks\nYou can optionally specify a single health check or a comma-separated list of health checks. The default is 'all' checks.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  {
+   "name": "get_top_queries",
+   "description": "",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ ]
+}

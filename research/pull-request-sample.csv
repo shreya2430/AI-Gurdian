@@ -1,0 +1,12 @@
+repository,number,title,state,merged_at,url
+github/github-mcp-server,4203,fix(issues): omit intent metadata objects on GHES granular issue updates,open,,https://github.com/github/github-mcp-server/pull/4203
+github/github-mcp-server,4202,fix(copilot): verify review requests,closed,2026-12-21T23:24:51Z,https://github.com/github/github-mcp-server/pull/4202
+modelcontextprotocol/servers,6006,fix(filesystem): bound whole-file text reads at 4 MiB,closed,2026-12-20T07:02:09Z,https://github.com/modelcontextprotocol/servers/pull/6006
+modelcontextprotocol/servers,5997,fix(filesystem): refuse a move_file source that is itself a symlink,closed,2026-12-20T07:02:48Z,https://github.com/modelcontextprotocol/servers/pull/5997
+modelcontextprotocol/servers,5959,fix(fetch): stop the extraction when a fetch is cancelled,closed,2026-12-13T08:15:41Z,https://github.com/modelcontextprotocol/servers/pull/5959
+modelcontextprotocol/servers,5925,fix(fetch): bound the encoded bytes read from a response (GHSA-hv7x-73r7-c6pf),closed,2026-12-11T07:06:03Z,https://github.com/modelcontextprotocol/servers/pull/5925
+crystaldba/postgres-mcp,270,fix: reject composite/polymorphic implicit function calls on table aliases in restricted mode,open,,https://github.com/crystaldba/postgres-mcp/pull/270
+crystaldba/postgres-mcp,265,fix: Keep the database password out of logs and tool results,open,,https://github.com/crystaldba/postgres-mcp/pull/265
+slackapi/slack-skills-plugin,299,feat(skills): add the slack-user-auth skill for standardized auth,open,,https://github.com/slackapi/slack-skills-plugin/pull/299
+microsoft/playwright-mcp,1923,docs(readme): specify the storage state config key for isolated sessions,closed,2026-12-21T23:24:26Z,https://github.com/microsoft/playwright-mcp/pull/1923
+microsoft/playwright-mcp,1906,docs: fix persistent profile paths in README,closed,2026-12-15T20:27:05Z,https://github.com/microsoft/playwright-mcp/pull/1906
