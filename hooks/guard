@@ -18,6 +18,10 @@ GUARD_VERSION="0.2.0"
 # (tests/test_guard_plugin.py checks they match).
 QUICK_KEYWORDS="psql prisma drizzle supabase dropdb createdb pg_restore typeorm sequelize knex rails rake manage.py django alembic guardian ai-guardian .ai-guardian enabledPlugins disableAllHooks settings.json settings.local.json"
 
+# Destructive shell shapes only. Keep routine filesystem and Git commands
+# outside Python; shell.py owns the actual parsing and final decision.
+ACTION_HINTS='(^|[^[:alnum:]_-])rm[[:space:]]+[^;&|"]*(-[[:alpha:]]*[rR][[:alpha:]]*|--recursive)|(^|[^[:alnum:]_-])rm[[:space:]]+[^;&|"]*[?*]|(^|[^[:alnum:]_-])git[[:space:]]+(push[[:space:]]+[^;&|"]*(--force|-f([[:space:]]|$)|--delete|\+[^[:space:]]|:[^[:space:]]+)|reset[[:space:]]+[^;&|"]*--hard|branch[[:space:]]+[^;&|"]*-D|checkout[[:space:]]+[^;&|"]*(--[[:space:]]|[[:space:]]\.)|restore([[:space:]]|$)|stash[[:space:]]+(drop|clear)|clean[[:space:]]+[^;&|"]*-f|filter-branch|reflog[[:space:]]+expire|gc[[:space:]]+[^;&|"]*--prune=now)|(^|[^[:alnum:]_-])(find[[:space:]]+[^;&|"]*(-delete|-exec[[:space:]]+rm)|shred([[:space:]]|$)|truncate[[:space:]]+[^;&|"]*(-s[[:space:]]+0|--size=0)|terraform[[:space:]]+[^;&|"]*(destroy|-destroy)|tofu[[:space:]]+[^;&|"]*(destroy|-destroy)|pulumi[[:space:]]+destroy|kubectl[[:space:]]+delete|helm[[:space:]]+(uninstall|delete)|docker[[:space:]]+(system[[:space:]]+prune|volume[[:space:]]+(rm|prune))|aws[[:space:]]+[^;&|"]*(delete-|terminate-|s3[[:space:]]+(rb|rm[[:space:]]+[^;&|"]*--recursive))|gcloud[[:space:]]+[^;&|"]*delete|gsutil[[:space:]]+rm[[:space:]]+[^;&|"]*-[rR]|az[[:space:]]+[^;&|"]*delete|vercel[[:space:]]+(remove|rm)|netlify[[:space:]]+sites:delete|fly(clt)?[[:space:]]+[^;&|"]*destroy|heroku[[:space:]]+apps:destroy|supabase[[:space:]]+[^;&|"]*delete|neonctl[[:space:]]+[^;&|"]*delete|firebase[[:space:]]+[^;&|"]*(delete|remove)|railway[[:space:]]+down)'
+
 # MCP tool names matching none of these never reach Python, unless
 # config.toml lists [[sql_tools]] (whose names can be patterns).
 # tests/test_guard_tools.py checks this covers every tool Python recognises.
@@ -50,7 +54,8 @@ case $tool in
         for word in $QUICK_KEYWORDS; do
             set -- "$@" -e "$word"
         done
-        printf '%s' "$input" | grep -qiF "$@" || mentions_home || exit 0
+        printf '%s' "$input" | grep -qiF "$@" ||
+            printf '%s' "$input" | grep -qiE "$ACTION_HINTS" || mentions_home || exit 0
         ;;
     mcp__*)
         printf '%s' "$tool" | grep -qiE -e "$MCP_HINTS" ||

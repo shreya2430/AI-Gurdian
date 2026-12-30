@@ -136,7 +136,7 @@ def normalise_pattern(text: str) -> str:
     """Turn what a person types into a development pattern.
 
     "localhost" and "127.0.0.1" mean host:...; a postgres:// URL means its
-    host. Anything else needs one of the kinds host:, mcp:, supabase:, neon:.
+    host. Other targets use a known kind such as host:, mcp:, path: or cloud:.
     """
     text = text.strip()
     if not text:
@@ -151,9 +151,9 @@ def normalise_pattern(text: str) -> str:
     kind, ident = text.split(":", 1)
     kind, ident = kind.strip().lower(), ident.strip()
     if kind not in KINDS:
-        raise ValueError(f"'{kind}:' isn't a kind AI Guardian knows; use host:, mcp:, supabase: or neon:")
+        raise ValueError(f"'{kind}:' isn't a kind AI Guardian knows; use host:, mcp:, supabase:, neon: or path:")
     if not ident:
-        raise ValueError(f"say which {kind} database, for example {kind}:<name>")
+        raise ValueError(f"say which {kind} target, for example {kind}:<name>")
     return f"{kind}:{ident.lower() if kind == 'host' else ident}"
 
 

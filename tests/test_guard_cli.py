@@ -56,6 +56,15 @@ def test_explain_shell_command(home, capsys):
     assert data["cls"] == "destructive"
 
 
+def test_explain_destructive_non_database_command(home, capsys):
+    _, out, _ = run(capsys, "explain", "rm -rf src", "--json")
+    data = json.loads(out)
+    assert data["kind"] == "shell"
+    assert data["cls"] == "destructive"
+    assert data["action"] == "ask"
+    assert "src" in " ".join(data["effects"])
+
+
 def test_dev_add_list_remove(home, capsys):
     code, out, _ = run(capsys, "dev", "add", "localhost")
     assert code == 0 and "host:localhost" in out
@@ -67,6 +76,15 @@ def test_dev_add_list_remove(home, capsys):
     assert load_config(home).development == ()
     code, out, _ = run(capsys, "dev", "list")
     assert "No databases are marked as development" in out
+
+
+def test_dev_path_pattern_add_and_remove(home, capsys):
+    code, out, _ = run(capsys, "dev", "add", "path:/Users/me/scratch/*")
+    assert code == 0 and "destructive removals there stay quiet" in out
+    assert load_config(home).development == ("path:/Users/me/scratch/*",)
+    code, out, _ = run(capsys, "dev", "remove", "path:/Users/me/scratch/*")
+    assert code == 0 and "ask again" in out
+    assert load_config(home).development == ()
 
 
 def test_dev_add_rejects_unknown_kind(home, capsys):

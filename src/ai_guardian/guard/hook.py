@@ -89,7 +89,8 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
         command = arguments.get("command")
         if not isinstance(command, str):
             return NO_OPINION, facts
-        call = inspect_command(command, home)
+        cwd = payload.get("cwd")
+        call = inspect_command(command, home, cfg=cfg, cwd=cwd if isinstance(cwd, str) else None)
         if call is None:
             return NO_OPINION, facts
         decision, part, effects = _decide_shell(call, cfg, command)

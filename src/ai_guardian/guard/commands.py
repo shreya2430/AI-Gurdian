@@ -194,6 +194,9 @@ def _dev(args: argparse.Namespace, home: Path) -> int:
             print(f"{pattern} is already marked as development.")
             return 0
         save_config(replace(cfg, development=(*cfg.development, pattern)), home)
+        if pattern.startswith("path:"):
+            print(f"Marked {pattern} as a development path: destructive removals there stay quiet.")
+            return 0
         print(f"Marked {pattern} as development: writes there run without asking.")
         print("Destructive SQL there still asks first.")
         if any(char in pattern for char in "*?["):
@@ -205,6 +208,9 @@ def _dev(args: argparse.Namespace, home: Path) -> int:
         _dev_list(cfg, stream=sys.stderr)
         return 1
     save_config(replace(cfg, development=tuple(p for p in cfg.development if p != pattern)), home)
+    if pattern.startswith("path:"):
+        print(f"{pattern} is no longer a quiet development path: destructive removals there ask again.")
+        return 0
     print(f"{pattern} is no longer marked as development: writes there ask first again.")
     return 0
 
@@ -217,7 +223,10 @@ def _dev_list(cfg: Config, stream: Any = None) -> int:
         print("No databases are marked as development, so every write asks first.", file=stream)
         print("Mark one with: guardian dev add host:localhost", file=stream)
         return 0
-    print("Marked as development (writes run without asking; destructive SQL still asks):", file=stream)
+    if any(pattern.startswith("path:") for pattern in cfg.development):
+        print("Marked development targets (database writes run without asking; destructive SQL asks; marked paths stay quiet):", file=stream)
+    else:
+        print("Marked as development (writes run without asking; destructive SQL still asks):", file=stream)
     for pattern in cfg.development:
         print(f"  {pattern}", file=stream)
     return 0
