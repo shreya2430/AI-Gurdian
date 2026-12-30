@@ -130,7 +130,7 @@ def _skill_source(subject, commit: str | None = None):
         shutil.rmtree(root, ignore_errors=True)
 
 
-def installed_view(project: Path, days: int = 14) -> dict:
+def installed_view(project: Path, days: int = plan.UNUSED_DAYS) -> dict:
     paths = claude.claude_paths(project=project)
     have = claude.installed(paths)
     record = claude.load_record()

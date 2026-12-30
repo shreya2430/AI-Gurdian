@@ -61,7 +61,7 @@ case $tool in
     mcp__*|Skill)
         (umask 077; mkdir -p "$home" 2>/dev/null; chmod 700 "$home" 2>/dev/null
          usage="$home/usage.jsonl"
-         if [ -f "$usage" ] && [ "$(wc -c <"$usage" 2>/dev/null)" -gt 2097152 ]; then
+         if [ -f "$usage" ] && [ "$(wc -c <"$usage" 2>/dev/null)" -gt 8388608 ]; then
              mv -f "$usage" "$usage.1" 2>/dev/null
          fi
          now=$(date +%s)

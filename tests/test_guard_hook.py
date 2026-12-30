@@ -362,3 +362,14 @@ def test_undo_postgres_table_extraction_handles_truncate_and_if_exists():
     from ai_guardian.guard.hook import _affected_tables
     assert _affected_tables("TRUNCATE users") == ["users"]
     assert _affected_tables("DROP TABLE IF EXISTS public.users; DELETE FROM audit") == ["public.users", "audit"]
+
+
+def test_usage_log_keeps_a_busy_month_before_rotating(tmp_path):
+    """30 days of unused-tool tracking: a 4 MB log (about 90,000 calls) is kept, not rotated."""
+    import subprocess
+    usage = tmp_path / "usage.jsonl"
+    usage.write_text('{"t":1,"tool":"mcp__a__b"}\n' * (4 * 1024 * 1024 // 27))
+    subprocess.run(["sh", str(ROOT / "hooks" / "guard")], input=json.dumps(payload("mcp__slack__search", {})),
+                   text=True, capture_output=True, env={**os.environ, "AI_GUARDIAN_HOME": str(tmp_path)})
+    assert not (tmp_path / "usage.jsonl.1").exists()
+    assert usage.read_text().endswith('"tool":"mcp__slack__search"}\n')
