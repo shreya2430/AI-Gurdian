@@ -38,17 +38,60 @@ def get_backup(home: Path, backup_id: str) -> dict | None:
 
 
 def prune(home: Path, keep_days: int = 7, max_total_mb: int = 5120) -> None:
+    """Remove backups past their age or over the total size (always keeping the newest),
+    and anything a stopped backup left behind. Run in the background, never in the hook."""
+    root = home / "backups"
+    if not root.exists():
+        return
     rows = sorted(list_backups(home), key=lambda x: x.get("created", ""))
+    listed = {row.get("id") for row in rows}
+    for path in root.iterdir():  # partial copies, and folders whose manifest was never written
+        if path.name.startswith(".discard-") or (path.is_dir() and path.name not in listed
+                                                 and time.time() - path.stat().st_mtime > 3600):
+            shutil.rmtree(path, ignore_errors=True)
     cutoff = datetime.now(timezone.utc) - timedelta(days=keep_days)
     total = sum(max(0, int(row.get("size_bytes", 0))) for row in rows)
-    for row in rows:
+    for row in rows[:-1]:  # the newest stays: it was just promised to someone
         try:
             old = datetime.fromisoformat(row["created"]) < cutoff
         except (ValueError, KeyError):
             old = True
         if old or total > max_total_mb * 1024 * 1024:
-            shutil.rmtree(home / "backups" / row["id"], ignore_errors=True)
+            _forget_refs(row)
+            shutil.rmtree(root / row["id"], ignore_errors=True)
             total -= max(0, int(row.get("size_bytes", 0)))
+
+
+def _forget_refs(row: dict) -> None:
+    if row.get("kind") != "git" or not row.get("cwd"):
+        return
+    try:
+        from .gitsafe import git
+        refs = git(row["cwd"], "for-each-ref", "--format=%(refname)", f"refs/ai-guardian/{row['id']}/",
+                   check=False).stdout.split()
+        for ref in refs:
+            git(row["cwd"], "update-ref", "-d", ref, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def prune_later(home: Path, keep_days: int = 7, max_total_mb: int = 5120) -> None:
+    """Start pruning in a separate process that the hook doesn't wait for."""
+    import sys
+    try:
+        subprocess.Popen([sys.executable, "-I", "-m", "ai_guardian.undo.store", "prune", str(home),
+                          str(keep_days), str(max_total_mb)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def _discard(folder: Path) -> None:
+    """Drop a half-made backup at once: renaming is instant, deleting it is left to prune."""
+    try:
+        folder.rename(folder.parent / f".discard-{folder.name}")
+    except OSError:
+        pass
 
 
 def _redact(text: str) -> str:
@@ -103,6 +146,8 @@ def create_backup(home: Path, *, kind: str, summary: str, command: str, cwd: str
                     if destination.is_file():
                         os.chmod(destination, 0o600, follow_symlinks=False)
                     for root_path, dirs, files in os.walk(destination, followlinks=False):
+                        if time.monotonic() - started > timeout:
+                            raise TimeoutError
                         os.chmod(root_path, 0o700, follow_symlinks=False)
                         relative_root = Path(root_path).relative_to(folder / "files")
                         for name in dirs + files:
@@ -113,18 +158,20 @@ def create_backup(home: Path, *, kind: str, summary: str, command: str, cwd: str
                             modes[relative] = copied.stat().st_mode & 0o777
                             os.chmod(copied, 0o700 if copied.is_dir() else 0o600, follow_symlinks=False)
             entry["paths"] = [str(p) for p in source_paths]
+            # Where each path's folder really was, so a restore can tell if it was swapped for a link since.
+            entry["parents"] = [os.path.realpath(p.parent) for p in source_paths]
             entry["modes"] = modes
         _write_manifest(folder, entry)
-        prune(home, keep_days=keep_days, max_total_mb=max_total_mb)
+        prune_later(home, keep_days=keep_days, max_total_mb=max_total_mb)
         return entry
     except TimeoutError:
-        shutil.rmtree(folder, ignore_errors=True)
+        _discard(folder)
         raise
     except subprocess.TimeoutExpired as exc:
-        shutil.rmtree(folder, ignore_errors=True)
+        _discard(folder)
         raise TimeoutError from exc
     except BaseException:
-        shutil.rmtree(folder, ignore_errors=True)
+        _discard(folder)
         raise
 
 
@@ -158,3 +205,9 @@ def _write_manifest(folder: Path, entry: dict) -> None:
     path = folder / "manifest.json"
     path.write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8")
     os.chmod(path, 0o600)
+
+
+if __name__ == "__main__":  # python -m ai_guardian.undo.store prune <home> <keep_days> <max_total_mb>
+    import sys
+    if len(sys.argv) == 5 and sys.argv[1] == "prune":
+        prune(Path(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]))

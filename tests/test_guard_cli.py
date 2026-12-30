@@ -329,3 +329,120 @@ def test_a_local_database_backup_restores_in_one_transaction_and_keeps_the_warni
     backup = list_backups(home)[0]
     assert "--single-transaction" in backup["restore_args"]
     assert "s3cret" not in json.dumps(backup)
+
+
+@pytest.mark.parametrize("key, value", [
+    ("core.fsmonitor", "touch {pwned}"),
+    ("filter.x.clean", "touch {pwned}"),
+])
+def test_a_backup_never_runs_programs_from_the_repos_git_config(tmp_path, monkeypatch, key, value):
+    import subprocess
+    from ai_guardian.guard.hook import handle
+    monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    (repo / ".gitattributes").write_text("* filter=x\n")
+    (repo / "file").write_text("one")
+    subprocess.run(git + ["add", "."], check=True)
+    subprocess.run(git + ["commit", "-qm", "one"], check=True)
+    (repo / "file").write_text("uncommitted work")
+    pwned = tmp_path / "PWNED"
+    subprocess.run(["git", "-C", str(repo), "config", key, value.format(pwned=pwned)], check=True)
+    home = tmp_path / "home"
+    result = handle({"tool_name": "Bash", "tool_input": {"command": "git reset --hard"}, "cwd": str(repo)},
+                    load_config(home), home)
+    assert result.action == "ask"
+    assert not pwned.exists(), "a program from .git/config ran before approval"
+
+
+def _repo_with_backup(tmp_path, monkeypatch):
+    import subprocess
+    from ai_guardian.guard.hook import handle
+    from ai_guardian.undo.store import list_backups
+    monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    (repo / "file").write_text("one")
+    subprocess.run(git + ["add", "."], check=True)
+    subprocess.run(git + ["commit", "-qm", "one"], check=True)
+    (repo / "file").write_text("work at backup time")
+    home = tmp_path / "home"
+    handle({"tool_name": "Bash", "tool_input": {"command": "git reset --hard"}, "cwd": str(repo)}, load_config(home), home)
+    return repo, git, home, list_backups(home)[0]
+
+
+def test_restoring_git_state_refuses_another_branch(tmp_path, monkeypatch):
+    import subprocess
+    from ai_guardian.undo.restore import restore
+    repo, git, home, backup = _repo_with_backup(tmp_path, monkeypatch)
+    subprocess.run(git + ["checkout", "-q", "-b", "other"], check=True)
+    with pytest.raises(ValueError, match="main"):
+        restore(home, backup["id"], dry_run=False)
+
+
+def test_restoring_git_state_keeps_newer_work(tmp_path, monkeypatch):
+    import subprocess
+    from ai_guardian.undo.restore import restore
+    repo, git, home, backup = _repo_with_backup(tmp_path, monkeypatch)
+    subprocess.run(git + ["reset", "-q", "--hard"], check=True)
+    (repo / "file").write_text("newer work")
+    result = restore(home, backup["id"], dry_run=False)
+    assert (repo / "file").read_text() == "work at backup time"
+    saved = subprocess.run(git + ["for-each-ref", "--format=%(refname)", "refs/ai-guardian/"], capture_output=True, text=True).stdout
+    assert "before-restore" in saved and any("before-restore" in s for s in result["steps"])
+    stash = subprocess.run(git + ["rev-parse", f"refs/ai-guardian/{backup['id']}/before-restore"], capture_output=True, text=True).stdout.strip()
+    assert subprocess.run(git + ["show", f"{stash}:file"], capture_output=True, text=True).stdout == "newer work"
+
+
+def test_restoring_files_refuses_a_folder_swapped_for_a_link(tmp_path, monkeypatch):
+    from ai_guardian.guard.hook import handle
+    from ai_guardian.undo.restore import restore
+    from ai_guardian.undo.store import list_backups
+    monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    work = tmp_path / "work"
+    (work / "notes").mkdir(parents=True)
+    (work / "notes" / "a.md").write_text("draft")
+    home = tmp_path / "home"
+    handle({"tool_name": "Bash", "tool_input": {"command": f"rm -rf {work}/notes"}, "cwd": str(tmp_path)}, load_config(home), home)
+    backup = list_backups(home)[0]
+    import shutil
+    shutil.rmtree(work)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    work.symlink_to(elsewhere)
+    with pytest.raises(ValueError, match="link"):
+        restore(home, backup["id"], dry_run=False)
+    assert not (elsewhere / "notes").exists()
+
+
+def test_a_backup_never_cleans_up_old_ones_while_the_hook_waits(tmp_path, monkeypatch):
+    from ai_guardian.undo import store
+    calls = []
+    monkeypatch.setattr(store, "prune", lambda *a, **k: calls.append("sync"))
+    monkeypatch.setattr(store, "prune_later", lambda *a, **k: calls.append("later"))
+    source = tmp_path / "f.txt"
+    source.write_text("x")
+    store.create_backup(tmp_path / "home", kind="files", summary="s", command="rm f", cwd=str(tmp_path),
+                        data={"paths": [str(source)]})
+    assert calls == ["later"]
+
+
+def test_prune_clears_leftovers_and_keeps_the_newest(tmp_path):
+    from ai_guardian.undo import store
+    home = tmp_path / "home"
+    source = tmp_path / "f.txt"
+    source.write_text("x" * 2048)
+    first = store.create_backup(home, kind="files", summary="s", command="rm f", cwd=str(tmp_path), data={"paths": [str(source)]})
+    newest = store.create_backup(home, kind="files", summary="s", command="rm f", cwd=str(tmp_path), data={"paths": [str(source)]})
+    (home / "backups" / ".discard-abc").mkdir()
+    orphan = home / "backups" / "20200101-000000-dead"
+    orphan.mkdir()
+    os.utime(orphan, (0, 0))  # left behind long ago
+    store.prune(home, keep_days=7, max_total_mb=0)
+    left = {p.name for p in (home / "backups").iterdir()}
+    assert newest["id"] in left and first["id"] not in left
+    assert ".discard-abc" not in left and orphan.name not in left

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from .gitsafe import git
 from .store import get_backup
 
 
@@ -17,6 +18,11 @@ def restore(home: Path, id: str, dry_run: bool) -> dict:
     steps: list[str] = []
     folder = home / "backups" / id
     if entry["kind"] == "files":
+        parents = entry.get("parents") or []
+        for idx, original in enumerate(entry.get("paths", [])):
+            if idx < len(parents) and os.path.realpath(Path(original).parent) != parents[idx]:
+                raise ValueError(f"{Path(original).parent} now leads somewhere else (a folder on its way was replaced "
+                                 "by a link), so restoring could write in the wrong place. Nothing was restored.")
         for idx, original in enumerate(entry.get("paths", [])):
             steps.append(f"Restore {original}")
             dst = Path(original)
@@ -56,21 +62,31 @@ def restore(home: Path, id: str, dry_run: bool) -> dict:
         steps.append(entry.get("restore_instruction", "Restore saved Git state"))
         if entry.get("manual_only"):
             steps.append(entry.get("restore_command", ""))
-        elif not dry_run:
+        else:
             repo = entry.get("cwd")
             op = entry.get("git_op")
-            if op == "reset-hard":
-                subprocess.run(["git", "-C", repo, "reset", "--hard", entry["head"]], check=True)
-            elif op in {"checkout-paths", "restore"}:
-                paths = entry.get("paths", []) or ["."]
-                subprocess.run(["git", "-C", repo, "checkout", entry["head"], "--", *paths], check=True)
-            elif op == "branch-delete":
-                subprocess.run(["git", "-C", repo, "branch", entry["branch"], entry["head"]], check=True)
-            elif op == "stash-drop":
-                for sha in entry.get("stash_shas", []):
-                    subprocess.run(["git", "-C", repo, "stash", "store", "-m", f"AI Guardian undo {id}", sha], check=True)
-            if entry.get("stash"):
-                subprocess.run(["git", "-C", repo, "stash", "apply", entry["stash"]], check=True)
+            if op in {"reset-hard", "checkout-paths", "restore"}:
+                current = git(repo, "branch", "--show-current").stdout.strip()
+                if entry.get("branch") and current != entry["branch"]:
+                    raise ValueError(f"You're on {current or 'a detached HEAD'} now, but the backup was taken on "
+                                     f"{entry['branch']}. Switch to {entry['branch']} first.")
+                steps.append(f"Save what's there now as refs/ai-guardian/{id}/before-restore, so nothing is lost")
+            if not dry_run:
+                if op in {"reset-hard", "checkout-paths", "restore"}:
+                    now = git(repo, "stash", "create", "AI Guardian: before restore").stdout.strip()
+                    now = now or git(repo, "rev-parse", "HEAD").stdout.strip()
+                    git(repo, "update-ref", f"refs/ai-guardian/{id}/before-restore", now)
+                if op == "reset-hard":
+                    git(repo, "reset", "--hard", entry["head"], timeout=120)
+                elif op in {"checkout-paths", "restore"}:
+                    git(repo, "checkout", entry["head"], "--", *(entry.get("paths", []) or ["."]), timeout=120)
+                elif op == "branch-delete":
+                    git(repo, "branch", entry["branch"], entry["head"])
+                elif op == "stash-drop":
+                    for sha in entry.get("stash_shas", []):
+                        git(repo, "stash", "store", "-m", f"AI Guardian undo {id}", sha)
+                if entry.get("stash"):
+                    git(repo, "stash", "apply", entry["stash"], timeout=120)
     elif entry["kind"] == "postgres":
         args = entry.get("restore_args", [])
         steps.append(shlex.join(args) if args else "Run pg_restore with the saved connection")

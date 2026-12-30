@@ -145,9 +145,10 @@ install() { uv pip install -q --python /work/venv/bin/python --no-build "$SPEC" 
 if ! install; then
   if grep -qiE "Python *>=|requires-python|python version" /tmp/fetch.log; then
     # It needs a newer Python than the image has: use one of uv's (downloaded now, while the network is on).
-    rm -rf /work/venv
-    uv venv -q --managed-python --python 3.13 /work/venv >/dev/null 2>&1
-    install && ok=1
+    for version in 3.13 3.14; do
+      rm -rf /work/venv
+      uv venv -q --managed-python --python "$version" /work/venv >/dev/null 2>&1 && install && { ok=1; break; }
+    done
   fi
   if [ -z "$ok" ]; then
     if grep -qiE "no-build|build|source distribution|sdist" /tmp/fetch.log; then

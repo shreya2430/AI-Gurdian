@@ -15,9 +15,12 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
-from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 from typing import Any, Mapping, Sequence, TextIO
+from urllib.parse import urlsplit, urlunsplit
+
+from ai_guardian.undo.gitsafe import git as _git, risky_config
+from ai_guardian.undo.store import _discard
 
 from .config import Config, guardian_home, load_config
 from .decide import Decision, decide, excerpt, render
@@ -107,13 +110,18 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
                 info = part.action
                 backup = None
                 paths = list(info.paths)
+                if info.kind == "git":
+                    risky = risky_config(info.repo or str(cwd or os.getcwd()))
+                    if risky:
+                        raise _NoBackup(f"this repository's own settings ({risky}) can run programs, "
+                                        "and a backup runs before you approve")
                 if info.kind == "git" and info.git_op == "clean":
                     paths = _git_clean_paths(info.repo or str(cwd or os.getcwd()), command)
-                if info.kind == "files" and paths:
+                if (info.kind == "files" or info.git_op == "clean") and paths:
                     backup = create_backup(home, kind="files", summary=effects[0] if effects else "selected files",
                                            command=command, cwd=str(cwd or os.getcwd()), data={"paths": paths},
                                            max_backup_mb=cfg.undo_max_backup_mb, keep_days=cfg.undo_keep_days,
-                                           max_total_mb=cfg.undo_max_total_mb)
+                                           max_total_mb=cfg.undo_max_total_mb, timeout=cfg.undo_timeout_seconds)
                 elif info.kind == "git" and info.git_op in {
                     "reset-hard", "checkout-paths", "restore", "branch-delete", "stash-drop", "push-force"
                 }:
@@ -122,29 +130,23 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
                     data = {"git_op": info.git_op, "paths": list(info.paths)}
                     refs = []
                     if info.git_op in {"reset-hard", "checkout-paths", "restore"}:
-                        head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True,
-                                              text=True, timeout=1, check=True).stdout.strip()
-                        branch = subprocess.run(["git", "-C", repo, "branch", "--show-current"], capture_output=True,
-                                                text=True, timeout=1, check=True).stdout.strip()
-                        stash = subprocess.run(["git", "-C", repo, "stash", "create", "AI Guardian undo"],
-                                               capture_output=True, text=True, timeout=2, check=True).stdout.strip()
+                        head = _git(repo, "rev-parse", "HEAD", timeout=1, check=True).stdout.strip()
+                        branch = _git(repo, "branch", "--show-current", timeout=1, check=True).stdout.strip()
+                        stash = _git(repo, "stash", "create", "AI Guardian undo", timeout=2, check=True).stdout.strip()
                         data.update(head=head, branch=branch, stash=stash,
                                     restore_instruction=f"Restore saved Git state at {head}")
                         refs = [head] + ([stash] if stash else [])
                     elif info.git_op == "branch-delete":
                         branch = words[-1]
-                        head = subprocess.run(["git", "-C", repo, "rev-parse", f"refs/heads/{branch}"],
-                                              capture_output=True, text=True, timeout=1, check=True).stdout.strip()
+                        head = _git(repo, "rev-parse", f"refs/heads/{branch}", timeout=1, check=True).stdout.strip()
                         data.update(branch=branch, head=head, restore_instruction=f"Recreate branch {branch} at {head}")
                         refs = [head]
                     elif info.git_op == "stash-drop":
                         selector = next((w for w in reversed(words) if w.startswith("stash@{")), "stash@{0}")
                         if "clear" in words:
-                            shas = subprocess.run(["git", "-C", repo, "stash", "list", "--format=%H"],
-                                                  capture_output=True, text=True, timeout=1, check=True).stdout.splitlines()
+                            shas = _git(repo, "stash", "list", "--format=%H", timeout=1, check=True).stdout.splitlines()
                         else:
-                            shas = [subprocess.run(["git", "-C", repo, "rev-parse", selector], capture_output=True,
-                                                   text=True, timeout=1, check=True).stdout.strip()]
+                            shas = [_git(repo, "rev-parse", selector, timeout=1, check=True).stdout.strip()]
                         data.update(stash_shas=shas, restore_instruction=f"Restore {len(shas)} saved Git stash item(s)")
                         refs = shas
                     else:
@@ -160,10 +162,11 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
                                            max_backup_mb=cfg.undo_max_backup_mb, keep_days=cfg.undo_keep_days,
                                            max_total_mb=cfg.undo_max_total_mb)
                     for index, sha in enumerate(refs):
-                        subprocess.run(["git", "-C", repo, "update-ref", f"refs/ai-guardian/{backup['id']}/{index}", sha],
-                                       timeout=1, check=True)
+                        _git(repo, "update-ref", f"refs/ai-guardian/{backup['id']}/{index}", sha, timeout=1)
                 else:
                     decision = Decision(decision.action, decision.reason + "\nNo backup: this action is not supported yet.", decision.cls)
+            except _NoBackup as exc:
+                decision = Decision(decision.action, decision.reason + f"\nNo backup: {exc}.", decision.cls)
             except TimeoutError:
                 decision = Decision(decision.action, decision.reason + "\nNo backup: it took too long.", decision.cls)
             except ValueError:
@@ -171,7 +174,7 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
             except Exception:  # noqa: BLE001 - backup failure must never allow a destructive action silently
                 decision = Decision(decision.action, decision.reason + "\nNo backup: AI Guardian couldn't save it.", decision.cls)
             else:
-                if info.kind == "files" and paths or info.kind == "git" and info.git_op in {
+                if (info.kind == "files" or info.git_op == "clean") and paths or info.kind == "git" and info.git_op in {
                     "reset-hard", "checkout-paths", "restore", "branch-delete", "stash-drop", "push-force"
                 }:
                     if backup:
@@ -239,6 +242,10 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
     return NO_OPINION, facts
 
 
+class _NoBackup(Exception):
+    """A backup was deliberately skipped; the message says why."""
+
+
 def _with_backup(decision: Decision, backup_id: str) -> Decision:
     reason = decision.reason.replace(" This can't be undone.", "").replace("This can't be undone.", "")
     return Decision(decision.action, reason + f"\nBackup saved: undo with `guardian undo {backup_id}`.", decision.cls)
@@ -250,8 +257,7 @@ def _git_clean_paths(repo: str, command: str) -> list[str]:
         words = shlex.split(command)
         clean = next(i for i, word in enumerate(words) if word == "clean")
         flags = words[clean + 1:]
-        result = subprocess.run(["git", "-C", repo, "clean", "-n", *flags], capture_output=True,
-                                text=True, timeout=2, check=False)
+        result = _git(repo, "clean", "-n", *flags, timeout=2, check=False)
         removed = []
         for line in result.stdout.splitlines():
             match = re.match(r"Would remove (.*)$", line.strip())
@@ -271,8 +277,7 @@ def _force_push_restore(repo: str, words: list[str]) -> tuple[str, str, str]:
     branch = refspec.split(":")[-1].lstrip("+")
     if branch.startswith("refs/heads/"):
         branch = branch.removeprefix("refs/heads/")
-    head = subprocess.run(["git", "-C", repo, "rev-parse", f"refs/remotes/{remote}/{branch}"],
-                          capture_output=True, text=True, timeout=1, check=True).stdout.strip()
+    head = _git(repo, "rev-parse", f"refs/remotes/{remote}/{branch}", timeout=1, check=True).stdout.strip()
     return remote, branch, head
 
 
@@ -366,7 +371,7 @@ def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home:
         restore_args.append(str(destination))
         entry["restore_args"] = restore_args
         if destination.stat().st_size > cfg.undo_max_backup_mb * 1024 * 1024:
-            shutil.rmtree(home / "backups" / entry["id"], ignore_errors=True)
+            _discard(home / "backups" / entry["id"])
             return Decision(decision.action, decision.reason + "\nNo backup: it exceeds the configured size limit.", decision.cls)
         (home / "backups" / entry["id"] / "manifest.json").write_text(json.dumps(entry, indent=2) + "\n")
         os.chmod(home / "backups" / entry["id"] / "manifest.json", 0o600)
@@ -374,13 +379,13 @@ def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home:
                         f"`guardian undo {entry['id']}` brings them back as they are now.", decision.cls)
     except subprocess.TimeoutExpired:
         try:
-            shutil.rmtree(home / "backups" / entry["id"], ignore_errors=True)
+            _discard(home / "backups" / entry["id"])
         except (UnboundLocalError, OSError):
             pass
         return Decision(decision.action, decision.reason + "\nNo backup: it took too long.", decision.cls)
     except Exception:
         try:
-            shutil.rmtree(home / "backups" / entry["id"], ignore_errors=True)
+            _discard(home / "backups" / entry["id"])
         except (UnboundLocalError, OSError):
             pass
         return Decision(decision.action, decision.reason + "\nNo backup: AI Guardian only backs up a local database "

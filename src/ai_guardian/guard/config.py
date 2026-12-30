@@ -46,7 +46,7 @@ class Config:
     undo_max_backup_mb: int = 1024
     undo_keep_days: int = 7
     undo_max_total_mb: int = 5120
-    undo_timeout_seconds: int = 8
+    undo_timeout_seconds: int = 6
 
 
 def guardian_home() -> Path:
@@ -91,7 +91,7 @@ def load_config(home: Path | None = None) -> Config:
             problems.append("each [[sql_tools]] needs text values for tool and argument")
 
     undo = data.get("undo", {})
-    undo_enabled, undo_max_backup_mb, undo_keep_days, undo_max_total_mb, undo_timeout_seconds = True, 1024, 7, 5120, 8
+    undo_enabled, undo_max_backup_mb, undo_keep_days, undo_max_total_mb, undo_timeout_seconds = True, 1024, 7, 5120, 6
     if not isinstance(undo, dict):
         problems.append("undo must be a table")
     else:
@@ -103,7 +103,7 @@ def load_config(home: Path | None = None) -> Config:
                 if key == "max_backup_mb": undo_max_backup_mb = value
                 elif key == "keep_days": undo_keep_days = value
                 elif key == "max_total_mb": undo_max_total_mb = value
-                else: undo_timeout_seconds = min(value, 8)
+                else: undo_timeout_seconds = min(value, 6)
             else:
                 problems.append(f"undo.{key} has an invalid value")
 

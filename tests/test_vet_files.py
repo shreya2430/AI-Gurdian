@@ -139,3 +139,19 @@ def test_a_skill_whose_name_escapes_is_dangerous(tmp_path):
     (tmp_path / "skills" / "x" / "SKILL.md").write_text("---\nname: ../commands\ndescription: hi\n---\n")
     report = check(str(tmp_path), sandbox=False)[0]
     assert any(f.rule == "skill.bad-name" and f.severity == "danger" for f in report.findings)
+
+
+def test_a_folder_too_big_to_read_is_only_partly_checked(tmp_path):
+    from ai_guardian.vet.findings import Report
+    from ai_guardian.vet.run import _folder
+    for i in range(12):
+        (tmp_path / f"f{i}.js").write_text("console.log(1)")
+    report = Report("x", "local")
+    import ai_guardian.vet.run as run
+    original = run.scan_files
+    run.scan_files = lambda root, kind: original(root, kind=kind, max_files=5)
+    try:
+        _folder(tmp_path, "local", report)
+    finally:
+        run.scan_files = original
+    assert report.verdict()[0] == "partly-checked"

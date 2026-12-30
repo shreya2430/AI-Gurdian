@@ -287,8 +287,12 @@ def _github(subject: Subject, report: Report, progress: Progress) -> None:
         report.meta["commit"] = commit
         kind = "plugin" if (root / ".claude-plugin").is_dir() else "skill" if list(root.glob("**/SKILL.md"))[:1] else "package"
         _folder(root, kind, report, label=subject.name)
-        report.not_checked.append("Trial run: repositories aren't started. Check the published package instead "
-                                  "(for example its npx or uvx name) to get a trial run.")
+        note = ("Trial run: repositories aren't started. Check the published package instead "
+                "(for example its npx or uvx name) to get a trial run.")
+        if report.kind in ("skill", "plugin"):
+            report.not_checked.append(note)
+        else:
+            _gap(report, note)
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
@@ -299,6 +303,8 @@ def _folder(root: Path, kind: str, report: Report, label: str | None = None) -> 
         return
     for finding in scan_files(root, kind=kind):
         report.add(finding)
+        if finding.rule == "files.not-all-read":
+            report.partial.append("Not every file was read: there were too many.")
     report.checked.append("Every file, read for known attack patterns (nothing was run)")
     report.kind = kind
     if kind == "plugin":
