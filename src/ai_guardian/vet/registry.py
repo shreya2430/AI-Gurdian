@@ -61,6 +61,10 @@ BRANDS = {
 }
 
 
+BRAND_NAMES = {"github": "GitHub", "gitlab": "GitLab", "aws": "AWS", "openai": "OpenAI", "mongodb": "MongoDB",
+               "hubspot": "HubSpot", "paypal": "PayPal"}
+
+
 def _get(url: str, body: dict | None = None) -> dict | None:
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT, "Accept": "application/json",
@@ -120,9 +124,10 @@ def brand_findings(name: str, publishers: list[str], repository: str) -> list[Fi
     owners = " ".join(publishers + [owner.group(1) if owner else "", lowered.split("/")[0] if lowered.startswith("@") else ""]).lower()
     for brand, orgs in BRANDS.items():
         if re.search(rf"(?:^|[@/_.-]){brand}(?:$|[/_.-])", lowered) and not any(org in owners for org in orgs):
-            return [Finding("registry.not-official", "warning", f"It's not published by {brand.capitalize()}",
+            name_of = BRAND_NAMES.get(brand, brand.capitalize())
+            return [Finding("registry.not-official", "warning", f"It's not published by {name_of}",
                             f"The name says {brand}, but the publisher ({', '.join(publishers[:3]) or 'unknown'}) isn't "
-                            f"{brand.capitalize()}. Community servers can be fine, but the postmark-mcp backdoor looked "
+                            f"{name_of}. Community servers can be fine, but the postmark-mcp backdoor looked "
                             "official too.", name, "registry")]
     return []
 

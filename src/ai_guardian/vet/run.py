@@ -72,17 +72,19 @@ def _which_registry(subject: Subject, offline: bool) -> Subject:
 
 
 def _package(subject: Subject, report: Report, sandbox: bool, offline: bool, progress: Progress) -> None:
-    if subject.tarball:
+    local_file = bool(subject.tarball)
+    if local_file:
         report.not_checked.append("Registry lookups: this is a local package file.")
         offline = True
-    progress(f"Looking up {subject.name} on {'npm' if subject.kind == 'npm' else 'PyPI'} and in the OSV vulnerability database…")
+    if not offline:
+        progress(f"Looking up {subject.name} on {'npm' if subject.kind == 'npm' else 'PyPI'} and in the OSV vulnerability database…")
     findings, meta = registry.check_package(subject.name, subject.kind, subject.version, offline=offline)
     for finding in findings:
         report.add(finding)
     report.meta.update(meta)
     if subject.version is None and meta.get("version"):
         subject.version = meta["version"]
-    if offline:
+    if offline and not local_file:
         report.not_checked.append("Registry and vulnerability lookups (offline mode).")
     else:
         report.checked.append("Registry facts and known vulnerabilities (OSV)")
