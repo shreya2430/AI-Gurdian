@@ -50,6 +50,8 @@ A pattern names a host (`host:`), an MCP server (`mcp:`), a Supabase project (`s
 
 A shell command counts as using a development database only when the command itself names it, as in `psql -h localhost`, `DATABASE_URL=postgres://app@localhost/app npx prisma migrate dev` or `supabase db reset --local`. A host that comes only from the environment, and `psql` with no host, never count: the command might reach a different database than the one you marked.
 
+AI Guardian also asks before destructive shell actions outside databases: recursive or globbed file removals, Git history or branch rewrites and discarded work, infrastructure teardown, and cloud resource deletion. Routine single-file removals stay quiet. Mark a scratch path quiet with a development pattern such as `guardian dev add path:/Users/me/scratch/*`; standard temporary and generated folders such as `node_modules`, `dist`, `.cache` and `coverage` are quiet by default. Cloud and infrastructure actions explain that they can't be undone.
+
 ## Strict mode
 
     guardian strict on

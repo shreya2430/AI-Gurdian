@@ -28,7 +28,8 @@ from pathlib import Path
 from typing import Literal, Mapping
 from urllib.parse import parse_qs, urlsplit
 
-from .config import guardian_home
+from .config import Config, guardian_home
+from .actions import ActionInfo, classify_action
 from .sql import SqlResult, classify_sql
 from .targets import UNKNOWN_TARGET, Target, host_target, supabase_target
 
@@ -45,6 +46,7 @@ class ShellPart:
     effects: tuple[str, ...] = ()
     sql: str | None = None
     sql_result: SqlResult | None = None
+    action: ActionInfo | None = None
 
 
 @dataclass(frozen=True)
@@ -131,7 +133,7 @@ _HARMLESS = frozenset(
         "cat", "head", "tail", "wc", "ls", "grep", "egrep", "fgrep", "cut", "tr", "nl", "column",
         "jq", "diff", "cmp", "stat", "du", "shasum", "sha256sum", "md5", "md5sum", "realpath",
         "basename", "dirname", "echo", "printf", "true", "false", ":", "pwd", "cd", "sleep",
-        "read", "test", "[", "[[", "for", "case", "esac", "fi", "done", "}", "function",
+        "read", "test", "[", "[[", "for", "case", "esac", "fi", "done", "}", "function", "rm",
         "export", "unset", "declare", "typeset", "local", "readonly", "set",
     }
 )
@@ -159,17 +161,20 @@ class _Context:
     env_changed: bool = False  # the command changes connection settings (export, source, ...)
     remote: str | None = None  # inside ssh <host>: every database there is unknown
     depth: int = 0
+    cfg: Config = field(default_factory=Config)
+    cwd: str | None = None
 
 
 def inspect_command(
-    command: str, home: Path | None = None, env: Mapping[str, str] | None = None
+    command: str, home: Path | None = None, env: Mapping[str, str] | None = None,
+    cfg: Config | None = None, cwd: str | None = None,
 ) -> ShellCall | None:
     """What a Bash command does to a database, or None when it does nothing AI Guardian decides."""
     if not isinstance(command, str) or not command.strip():
         return None
     home = home or guardian_home()
     env = os.environ if env is None else env
-    parts, unread = _inspect(command, _Context(_home_markers(home), env))
+    parts, unread = _inspect(command, _Context(_home_markers(home), env, cfg=cfg or Config(), cwd=cwd))
     if not parts:
         return None
     return _combine(parts, unread)
@@ -495,13 +500,23 @@ def _classify_segment(segment: _Segment, ctx: _Context) -> tuple[list[ShellPart]
         result = _tool(program, args, where)
     elif program in _RUNNERS and any(_runs_db_tool(word) for word in args):
         result = ShellPart("unseen", UNKNOWN_TARGET, (f"runs a database command through {program}",))
+    else:
+        result = classify_action(words, ctx.cwd, ctx.cfg)
+        if result is not None and any(_mentions(word, ctx.markers) for word in args):
+            result = ShellPart("self", UNKNOWN_TARGET, ("changes files in AI Guardian's folder",))
 
     if result is None and program not in _SAFE_READERS and program != "guardian":
         if any(_mentions(word, ctx.markers) for word in args):
             result = ShellPart("self", UNKNOWN_TARGET, ("changes files in AI Guardian's folder",))
     if result is not None:
         parts.append(result)
-    unread = writes_file or (result is None and program not in _HARMLESS)
+    unread = writes_file or (
+        result is None
+        and (
+            program not in _HARMLESS
+            or (program == "rm" and CLAUDE_SETTINGS.search(" ".join(args)) is not None)
+        )
+    )
     return parts, unread
 
 

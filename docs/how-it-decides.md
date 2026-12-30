@@ -88,6 +88,14 @@ SQL in bash's `$'…'` quotes is read the way bash passes it, escapes included. 
 
 Every other command gets no opinion.
 
+#### Destructive actions outside databases
+
+The same PreToolUse hook checks common destructive shell actions even when they do not invoke a database. It asks with a ⚠ warning before recursive or globbed removals, `find` deletion, shredding or truncation; force pushes, hard resets, branch deletion, discarded Git paths, stash deletion, cleaning untracked files and history pruning; and infrastructure or cloud teardown such as `terraform destroy`, `kubectl delete`, `docker volume prune`, AWS S3 recursive removal, provider `delete` commands and `railway down`. `git rebase`, ordinary pushes, `git status`, commits and test commands remain outside this guard.
+
+The warning names the path, branch or provider resource and describes the effect. Removing a directory says its contents are deleted; a force push says commits others pushed can be lost. Cloud and infrastructure actions include “This can't be undone.” Deleting `/`, the home directory or a path outside the current project also calls out that the target is outside this project. Strict mode blocks these actions unless their target has a matching development pattern.
+
+Single-file `rm file.txt` and `rm -f file.txt` stay quiet. Deletions under `/tmp`, `$TMPDIR` and generated or scratch folders (`node_modules`, `dist`, `build`, `.next`, `.cache`, `__pycache__`, `.pytest_cache`, `target`, `coverage` and `.turbo`) stay quiet as well. To add another quiet path, use the existing development list: `guardian dev add path:/Users/me/scratch/*`. The path is resolved against the command's working directory before matching. A quiet removal does not make a nearby read-only database command unreadable.
+
 #### Which database a shell command uses
 
 A shell command counts as using a development database only when the command itself names that database:
