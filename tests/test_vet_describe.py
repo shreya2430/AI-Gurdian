@@ -123,3 +123,11 @@ def test_annotations_win_when_present():
 ])
 def test_talking_about_itself_is_not_shadowing(description):
     assert "describe.mentions-other-tools" not in rules([tool("t", description)])
+
+
+def test_a_toggle_is_a_change_even_when_its_description_mentions_removal():
+    from ai_guardian.vet.describe import group_tool
+    tool = {"name": "toggle-simulated-logging",
+            "description": "Toggles logging on or off. Deprecated, since protocol 2026-07-28 removes logging/setLevel."}
+    assert group_tool(tool) == "changes"
+    assert group_tool({"name": "stop_workflow", "description": ""}) == "changes"

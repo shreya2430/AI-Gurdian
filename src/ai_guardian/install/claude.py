@@ -19,6 +19,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import yaml
+
 from ..guard.config import guardian_home
 
 RECORD = "installs.json"
@@ -119,8 +121,14 @@ def _skill_description(path: Path) -> str:
         text = path.read_text(errors="replace")[:4000]
     except OSError:
         return ""
-    match = re.search(r"^description:\s*(.+)$", text, re.M)
-    return match.group(1).strip().strip("\"'")[:300] if match else ""
+    if not text.startswith("---"):
+        return ""
+    try:
+        meta = yaml.safe_load(text.split("---", 2)[1])
+    except (IndexError, yaml.YAMLError):
+        return ""
+    description = meta.get("description") if isinstance(meta, dict) else None
+    return " ".join(str(description).split())[:300] if description else ""
 
 
 def _plugin_path(paths: Paths, plugin_id: str) -> str | None:

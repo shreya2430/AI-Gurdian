@@ -65,3 +65,11 @@ def test_local_folders(tmp_path):
 def test_unrecognised_input_explains(text):
     with pytest.raises(ValueError):
         parse_subjects(text)
+
+
+def test_a_folder_of_skills_is_skills(tmp_path):
+    (tmp_path / "skills" / "pdf").mkdir(parents=True)
+    (tmp_path / "skills" / "pdf" / "SKILL.md").write_text("---\nname: pdf\ndescription: PDFs\n---\n")
+    assert parse_subjects(str(tmp_path))[0].kind == "skill"
+    (tmp_path / "other").mkdir()
+    assert parse_subjects(str(tmp_path / "other"))[0].kind == "local"

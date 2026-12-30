@@ -179,7 +179,7 @@ _WORDS = {
     "destructive": r"delete|remove|drop|destroy|truncate|purge|wipe|reset|erase|terminate|revoke|uninstall|rm|clear|pause",
     "runs-commands": r"shell|bash|exec|execute_command|run_command|command|terminal|spawn|eval|run_script|subprocess|powershell",
     "sends-out": r"send|email|mail|post_message|message|notify|publish|tweet|slack|webhook|http_request|fetch_url_post|upload|share|invite|sms",
-    "changes": r"create|update|write|edit|insert|set|add|put|patch|modify|move|rename|merge|apply|deploy|push|commit|execute|exec_sql|execute_sql|run_sql|migrat|restore|upsert|save|install|enable|disable|archive|assign|close|lock|transfer",
+    "changes": r"create|update|write|edit|insert|set|add|put|patch|modify|move|rename|merge|apply|deploy|push|commit|execute|exec_sql|execute_sql|run_sql|migrat|restore|upsert|save|install|enable|disable|archive|assign|close|lock|transfer|toggle|start|stop|configure|subscribe|schedule",
     "reads": r"get|list|read|search|find|query|describe|show|fetch|view|inspect|count|check|explain|lookup|browse|download|status|info|select|analy[sz]e|retrieve|load",
 }
 

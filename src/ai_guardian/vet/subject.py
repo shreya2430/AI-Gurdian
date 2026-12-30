@@ -173,7 +173,7 @@ def parse_subjects(text: str) -> list[Subject]:
         if resolved.is_dir():
             if (resolved / ".claude-plugin" / "plugin.json").is_file():
                 return [Subject("plugin", str(resolved))]
-            if (resolved / "SKILL.md").is_file():
+            if (resolved / "SKILL.md").is_file() or _holds_skills(resolved):
                 return [Subject("skill", str(resolved))]
         if resolved.is_file() and resolved.name.endswith((".tgz", ".tar.gz")):
             name, version = _tarball_name(resolved)
@@ -240,3 +240,11 @@ def _tarball_name(path: Path) -> tuple[str, str | None]:
     if not isinstance(data, dict) or not isinstance(data.get("name"), str):
         raise ValueError("That package file has no name in its package.json.")
     return data["name"], data.get("version")
+
+
+def _holds_skills(root: Path) -> bool:
+    """A folder of skills, like skills/pdf/SKILL.md: one or two levels down, no symlinks."""
+    for pattern in ("*/SKILL.md", "*/*/SKILL.md"):
+        if any(p.is_file() and not p.is_symlink() for p in root.glob(pattern)):
+            return True
+    return False

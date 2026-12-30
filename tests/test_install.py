@@ -199,3 +199,14 @@ def test_agents_changing_what_is_installed_ask(command, asks, tmp_path):
 
     decision, _ = evaluate({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}, Config(), tmp_path)
     assert (decision.action == "ask") is asks, (command, decision)
+
+
+def test_skill_description_written_as_a_yaml_block(tmp_path):
+    from ai_guardian.install.claude import _skill_description
+    path = tmp_path / "SKILL.md"
+    path.write_text("---\nname: humanizer\ndescription: |\n  Remove signs of AI writing.\n  Use when editing.\n---\nbody\n")
+    assert _skill_description(path) == "Remove signs of AI writing. Use when editing."
+    path.write_text("---\nname: x\ndescription: \"Quoted: yes\"\n---\n")
+    assert _skill_description(path) == "Quoted: yes"
+    path.write_text("---\nname: [broken\n---\n")
+    assert _skill_description(path) == ""

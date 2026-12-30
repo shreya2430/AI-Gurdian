@@ -42,8 +42,10 @@ def check_subject(subject: Subject, *, sandbox: bool = True, offline: bool = Fal
     elif subject.kind == "docker":
         _docker_image(subject, report, sandbox, progress)
     elif subject.kind == "remote":
+        progress("Reading the server's address")
         _remote(subject, report)
     elif subject.kind in ("skill", "plugin", "local"):
+        progress("Reading every file in the folder")
         _folder(Path(subject.name), subject.kind, report)
     elif subject.kind == "github":
         _github(subject, report, progress)
