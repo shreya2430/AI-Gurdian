@@ -63,7 +63,7 @@ Once AI Guardian is installed it notes the name of each MCP tool and skill Claud
 
     guardian tidy
 
-lists servers, tools and skills you haven't used in 30 days (`--days` to change it), leaving out anything installed in that time and offers to remove them. Removed skills go to `~/.ai-guardian/trash`, not the bin.
+lists servers, tools and skills you haven't used in 30 days (`--days` to change it), leaving out anything installed in that time, and offers to remove them. Removed skills go to `~/.ai-guardian/trash`, not the bin.
 
 ## The page
 
