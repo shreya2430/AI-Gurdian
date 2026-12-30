@@ -96,7 +96,7 @@ def test_hooks_json():
     hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
     pre = hooks["PreToolUse"][0]
     # Monitor runs its command in the same shell as Bash (final review I4).
-    assert pre["matcher"] == "^(Bash|Monitor|Edit|Write|MultiEdit|mcp__.*)$"
+    assert pre["matcher"] == "^(Bash|Monitor|Edit|Write|MultiEdit|Skill|mcp__.*)$"
     handler = pre["hooks"][0]
     assert handler["command"] == '"${CLAUDE_PLUGIN_ROOT}"/hooks/guard'
     assert handler["timeout"] == 15

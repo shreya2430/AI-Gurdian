@@ -48,6 +48,27 @@ mentions_home() {
 
 tool=$(printf '%s\n' "$input" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"\\]*\)".*/\1/p')
 
+# Keep local usage counts for the unused-tools feature. This runs before the
+# quick filter, records names only, and intentionally cannot fail the hook.
+case $tool in
+    mcp__*|Skill)
+        (umask 077; mkdir -p "$home" 2>/dev/null; chmod 700 "$home" 2>/dev/null
+         usage="$home/usage.jsonl"
+         if [ -f "$usage" ] && [ "$(wc -c <"$usage" 2>/dev/null)" -gt 2097152 ]; then
+             mv -f "$usage" "$usage.1" 2>/dev/null
+         fi
+         now=$(date +%s)
+         if [ "$tool" = Skill ]; then
+             skill=$(printf '%s\n' "$input" | sed -n 's/.*"skill"[[:space:]]*:[[:space:]]*"\([^"\\]*\)".*/\1/p' | head -c 256)
+             escaped=$(printf '%s' "$skill" | sed 's/\\/\\\\/g; s/"/\\"/g')
+             printf '{"t":%s,"tool":"Skill","skill":"%s"}\n' "$now" "$escaped" >>"$usage" 2>/dev/null
+         else
+             printf '{"t":%s,"tool":"%s"}\n' "$now" "$tool" >>"$usage" 2>/dev/null
+         fi
+         chmod 600 "$usage" 2>/dev/null) 2>/dev/null || :
+        ;;
+esac
+
 case $tool in
     Bash | Monitor)
         set --
@@ -61,6 +82,8 @@ case $tool in
         printf '%s' "$tool" | grep -qiE -e "$MCP_HINTS" ||
             { [ -f "$home/config.toml" ] && grep -qF -e "sql_tools" "$home/config.toml"; } ||
             exit 0
+        ;;
+    Skill)
         ;;
     Edit | Write | MultiEdit)
         # AI Guardian's folder, or Claude Code's settings files (where a
