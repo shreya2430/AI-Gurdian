@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import json
 from pathlib import Path
 
@@ -253,3 +254,25 @@ def test_slash_commands(name):
 def test_settings_commands_only_run_when_the_user_asks(name):
     front = (ROOT / "commands" / f"{name}.md").read_text().split("---\n")[1]
     assert "disable-model-invocation: true" in front
+
+
+def test_a_database_backup_never_keeps_the_password(tmp_path, monkeypatch):
+    from ai_guardian.guard.hook import handle
+    from ai_guardian.undo.restore import restore
+    from ai_guardian.undo.store import list_backups
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "pg_dump").write_text("#!/bin/sh\nprintf 'PGDMP fake dump'\n")
+    (bin_dir / "pg_dump").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    home = tmp_path / "home"
+    command = "PGPASSWORD=hunter2secret psql postgresql://app:s3cretpass@db.example.com/shop -c 'DROP TABLE orders'"
+    result = handle({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}, load_config(home), home)
+    assert result.action == "ask" and "guardian undo" in result.reason, result.reason
+    for path in (home / "backups").rglob("*"):
+        if path.is_file():
+            data = path.read_bytes()
+            assert b"hunter2secret" not in data and b"s3cretpass" not in data, path
+    backup = list_backups(home)[0]
+    preview = restore(home, backup["id"], dry_run=True)
+    assert "s3cretpass" not in " ".join(preview["steps"])

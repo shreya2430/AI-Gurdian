@@ -214,29 +214,9 @@ def install_skills(paths: claude.Paths, root: Path, skills: list[dict], chosen: 
 
 
 def read_usage(home: Path) -> dict:
-    """{since, tools: {name: last_used}, skills: {name: last_used}} from usage.jsonl."""
-    try:
-        from ..guard.usage import read_usage as guard_read_usage  # written with the hook's usage log
-        return guard_read_usage(home)
-    except ImportError:
-        pass
-    since, tools, skills = None, {}, {}
-    for name in ("usage.jsonl.1", "usage.jsonl"):
-        try:
-            lines = (home / name).read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
-            continue
-        for line in lines:
-            try:
-                row = json.loads(line)
-                t = float(row["t"])
-            except (ValueError, KeyError, TypeError):
-                continue
-            since = t if since is None else min(since, t)
-            tools[row.get("tool", "")] = max(t, tools.get(row.get("tool", ""), 0))
-            if row.get("skill"):
-                skills[row["skill"]] = max(t, skills.get(row["skill"], 0))
-    return {"since": since, "tools": tools, "skills": skills}
+    """{since, tools: {name: last_used}, skills: {name: last_used}} from the hook's usage log."""
+    from ..guard.usage import read_usage as guard_read_usage
+    return guard_read_usage(home)
 
 
 def tidy_suggestions(paths: claude.Paths, days: int = 14, home: Path | None = None, now: float | None = None) -> dict:

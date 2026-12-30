@@ -337,13 +337,12 @@ def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home:
         os.chmod(destination, 0o600)
         entry["size_bytes"] = destination.stat().st_size
         restore_args = ["pg_restore", "--clean", "--if-exists", "-w"]
-        if url:
-            restore_args.extend(("-d", url))
+        if url:  # without its password: restoring uses PGPASSWORD or ~/.pgpass, so no secret is kept on disk
+            restore_args.extend(("-d", re.sub(r"(://[^:/\s@]+):[^@/\s]*@", r"\1@", url)))
         else:
             restore_args.extend(options)
         restore_args.append(str(destination))
         entry["restore_args"] = restore_args
-        entry["restore_env"] = {"PGPASSWORD": env["PGPASSWORD"]} if "PGPASSWORD" in env and any(w.startswith("PGPASSWORD=") for w in words) else {}
         if destination.stat().st_size > cfg.undo_max_backup_mb * 1024 * 1024:
             shutil.rmtree(home / "backups" / entry["id"], ignore_errors=True)
             return Decision(decision.action, decision.reason + "\nNo backup: it exceeds the configured size limit.", decision.cls)

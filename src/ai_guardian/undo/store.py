@@ -51,6 +51,11 @@ def prune(home: Path, keep_days: int = 7, max_total_mb: int = 5120) -> None:
             total -= max(0, int(row.get("size_bytes", 0)))
 
 
+def _redact(text: str) -> str:
+    from ai_guardian.check import _redact as redact
+    return redact(text)
+
+
 def create_backup(home: Path, *, kind: str, summary: str, command: str, cwd: str, data: dict,
                   max_backup_mb: int = 1024, keep_days: int = 7, max_total_mb: int = 5120,
                   timeout: float = 8.0) -> dict:
@@ -62,7 +67,7 @@ def create_backup(home: Path, *, kind: str, summary: str, command: str, cwd: str
     folder.mkdir(mode=0o700)
     os.chmod(folder, 0o700)
     entry = {"id": backup_id, "created": datetime.now(timezone.utc).isoformat(), "kind": kind,
-             "summary": summary, "command": command[:500], "cwd": cwd,
+             "summary": summary, "command": _redact(command)[:500], "cwd": cwd,
              "size_bytes": 0, "status": "saved", **data}
     try:
         if kind == "files":

@@ -74,10 +74,9 @@ def restore(home: Path, id: str, dry_run: bool) -> dict:
     elif entry["kind"] == "postgres":
         args = entry.get("restore_args", [])
         steps.append(shlex.join(args) if args else "Run pg_restore with the saved connection")
+        steps.append("The password comes from PGPASSWORD or ~/.pgpass: AI Guardian never saves it.")
         if not dry_run and args:
-            env = os.environ.copy()
-            env.update(entry.get("restore_env", {}))
-            subprocess.run(args, cwd=entry.get("cwd"), env=env, check=True)
+            subprocess.run(args, cwd=entry.get("cwd"), env=os.environ.copy(), check=True)
     else:
         steps.append("This backup kind has no automatic restore")
     return {"id": id, "steps": steps, "dry_run": dry_run}
