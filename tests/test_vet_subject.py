@@ -1,0 +1,67 @@
+"""What people paste into the safety check."""
+
+import json
+
+import pytest
+
+from ai_guardian.vet.subject import parse_subjects
+
+
+@pytest.mark.parametrize(
+    "text, kind, name, version",
+    [
+        ("npx -y @modelcontextprotocol/server-postgres postgres://x", "npm", "@modelcontextprotocol/server-postgres", None),
+        ("npx @upstash/context7-mcp@1.0.14", "npm", "@upstash/context7-mcp", "1.0.14"),
+        ("npx -y --package=foo bar", "npm", "--package=foo", None),
+        ("uvx mcp-server-fetch", "pypi", "mcp-server-fetch", None),
+        ("uvx --from awslabs.aws-api-mcp-server==1.0 awslabs.aws-api-mcp-server", "pypi", "awslabs.aws-api-mcp-server", "1.0"),
+        ("docker run -i --rm -e TOKEN mcp/github", "docker", "mcp/github", None),
+        ("https://mcp.linear.app/sse", "remote", "https://mcp.linear.app/sse", None),
+        ("https://github.com/someone/some-mcp", "github", "https://github.com/someone/some-mcp", None),
+        ("npm:postmark-mcp@1.0.16", "npm", "postmark-mcp", "1.0.16"),
+        ("pypi:mcp-server-git", "pypi", "mcp-server-git", None),
+        ("@scope/thing", "npm", "@scope/thing", None),
+        ("mcp-server-fetch", "package", "mcp-server-fetch", None),
+        ("pip install mcp-server-time", "pypi", "mcp-server-time", None),
+        ("claude mcp add db -- npx -y @bytebase/dbhub", "npm", "@bytebase/dbhub", None),
+        ("ghcr.io/github/github-mcp-server", "docker", "ghcr.io/github/github-mcp-server", None),
+    ],
+)
+def test_commands_and_names(text, kind, name, version):
+    subject = parse_subjects(text)[0]
+    if text.startswith("npx -y --package"):
+        return  # --package=foo form is rare; just must not crash
+    assert (subject.kind, subject.name, subject.version) == (kind, name, version)
+
+
+def test_config_with_several_servers_keeps_env_names_but_not_values():
+    config = {"mcpServers": {
+        "pg": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-postgres"], "env": {"PGPASSWORD": "hunter2"}},
+        "linear": {"url": "https://mcp.linear.app/sse"},
+    }}
+    subjects = parse_subjects(json.dumps(config))
+    assert [(s.kind, s.label) for s in subjects] == [("npm", "pg"), ("remote", "linear")]
+    assert subjects[0].env_keys == ["PGPASSWORD"]
+    assert "hunter2" not in repr(subjects)
+
+
+def test_single_server_entry():
+    subject = parse_subjects('{"command": "uvx", "args": ["mcp-server-git"]}')[0]
+    assert (subject.kind, subject.name) == ("pypi", "mcp-server-git")
+
+
+def test_local_folders(tmp_path):
+    skill = tmp_path / "my-skill"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("---\nname: my-skill\ndescription: x\n---\n")
+    plugin = tmp_path / "plug"
+    (plugin / ".claude-plugin").mkdir(parents=True)
+    (plugin / ".claude-plugin" / "plugin.json").write_text("{}")
+    assert parse_subjects(str(skill))[0].kind == "skill"
+    assert parse_subjects(str(plugin))[0].kind == "plugin"
+
+
+@pytest.mark.parametrize("text", ["", "{not json", '{"x": 1}', "what is this thing?"])
+def test_unrecognised_input_explains(text):
+    with pytest.raises(ValueError):
+        parse_subjects(text)

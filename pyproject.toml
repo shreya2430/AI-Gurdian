@@ -21,7 +21,7 @@ guardian = "ai_guardian.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-ai_guardian = ["ui/page.html"]
+ai_guardian = ["ui/page.html", "vet/sandbox/Dockerfile"]
 
 [tool.uv]
 # Rebuild the package whenever its source changes, not only pyproject.toml.
