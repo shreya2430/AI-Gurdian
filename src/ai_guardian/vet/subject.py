@@ -27,6 +27,7 @@ class Subject:
     label: str = ""  # the server's name in a config, if it had one
     command: list[str] = field(default_factory=list)  # for local commands
     tarball: str | None = None  # a local npm package file (.tgz) instead of the registry
+    note: str = ""  # something the person should know about how it was resolved
 
     def display(self) -> str:
         base = f"{self.name}@{self.version}" if self.version else self.name

@@ -94,7 +94,7 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 .tone-looks-ok, .tone-read, .tone-allow { --tone: var(--safe); }
 .tone-review, .tone-write, .tone-ask { --tone: var(--review); }
 .tone-dont-install, .tone-destructive, .tone-deny { --tone: var(--danger); }
-.tone-unknown, .tone-unseen, .tone-none { --tone: var(--calm); } .tone-self { --tone: var(--self); }
+.tone-unknown, .tone-unseen, .tone-none, .tone-partly-checked { --tone: var(--calm); } .tone-self { --tone: var(--self); }
 .outcome { font-size: 40px; line-height: 1.05; letter-spacing: -0.025em; font-weight: 720; color: var(--tone); margin: 0; }
 .subject { font: 15px/1.4 var(--mono); margin-top: 8px; overflow-wrap: anywhere; }
 .facts { color: var(--muted); font-size: 14px; margin-top: 4px; }
@@ -319,7 +319,7 @@ TABS.forEach((tab, i) => {
 });
 
 /* ---- Check & install ------------------------------------------------- */
-const VERDICT_WORDS = { "looks-ok": "No problems found", review: "Review before installing", "dont-install": "Don't install" };
+const VERDICT_WORDS = { "looks-ok": "No problems found", "partly-checked": "Only partly checked", review: "Review before installing", "dont-install": "Don't install" };
 const MARKS = { danger: "✗", warning: "!", info: "·" };
 const SOURCES = { sandbox: "seen in the trial run", static: "in its files", registry: "registry" };
 const GROUP_ORDER = ["reads", "changes", "sends-out", "runs-commands", "destructive", "other", "skill", "command", "agent", "hook", "mcp"];
@@ -384,6 +384,9 @@ function renderReport(report, job) {
   const coverage = [];
   if (sandbox) {
     coverage.push(`Trial run: it ${sandbox.started ? "started" : "didn't finish starting"} in ${sandbox.seconds}s with no network and decoy secrets, offered ${sandbox.tools} tool${sandbox.tools === 1 ? "" : "s"}, and tried to contact ${sandbox.contacted.length ? sandbox.contacted.join(", ") : "nothing"}.`);
+  }
+  if (report.verdict === "partly-checked") {
+    parts.push(h("p", { class: "facts" }, "Nothing bad was found, but an important part couldn't be checked. Read what wasn't checked below before you decide."));
   }
   report.checked.forEach((c) => coverage.push(`Checked: ${c}.`));
   report.not_checked.forEach((c) => coverage.push(`Not checked: ${c}`));

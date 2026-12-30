@@ -155,3 +155,17 @@ def test_package_manager_threads_are_its_own():
         '14 0.2 openat(AT_FDCWD, "/home/trial/.npmrc", O_RDONLY|O_CLOEXEC) = 3',
     ]
     assert {f.rule for f in analyze_run(run(trace=trace), CANARY, phase="install")} == set()
+
+
+def test_a_flood_of_trace_lines_cannot_push_out_the_evidence(tmp_path, monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "monitor", __import__("pathlib").Path(__file__).resolve().parents[1] / "src/ai_guardian/vet/sandbox/monitor.py")
+    monitor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(monitor)
+    trace = tmp_path / "trace"
+    lines = ['101 openat(AT_FDCWD, "/home/trial/.ssh/id_rsa", O_RDONLY) = 3']
+    lines += [f'101 openat(AT_FDCWD, "/tmp/x{i}", O_RDONLY) = -1 ENOENT' for i in range(60000)]
+    trace.write_text("\n".join(lines) + "\n")
+    kept = monitor.read_trace(str(trace))
+    assert lines[0] in kept and len(kept) <= 20000

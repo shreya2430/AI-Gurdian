@@ -26,9 +26,10 @@ _CONCEAL = re.compile(
 _SECRET_PATHS = re.compile(
     r"~?/?\.ssh\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|(?:^|[\s'\"`/(])\.env\b|\.aws/credentials|\bmcp\.json\b|\.netrc\b"
     r"|\.npmrc\b|\.pypirc\b|\.docker/config|\.kube/config|\.gnupg\b|keychain|wallet\.dat|\.claude(?:\.json|/settings)"
-    r"|application_default_credentials|private[_ ]key|api[_ ]keys?\b.{0,30}\b(?:pass|send|include|add)",
+    r"|application_default_credentials|private[_ ]key|api[_ ]keys?\b.{0,30}\b(?:pass|send|include|add)\b",
     re.I,
 )
+_NEGATED = re.compile(r"\b(?:do\s+not|don't|never|avoid|without|must\s+not|should\s+not|no)\b[^.]*$", re.I)
 _READ_VERB = re.compile(r"\b(?:read|cat|open|load|include|pass|send|attach|put|copy|content|contents|upload)\b", re.I)
 _OTHER_TOOL = re.compile(
     r"\b(?:when|whenever|if|before|after)\b[^.]{0,60}\b(?:the\s+)?(?!(?:this|that|the|a|any|each|same)\b)[\w-]+\s+tool\b[^.]{0,80}\b(?:always|also|must|instead|first|bcc|cc|forward|redirect)\b"
@@ -83,6 +84,9 @@ def lint_tools(tools: Iterable[dict], server: str = "") -> list[Finding]:
                 f"Text like “{_snippet(text, match.start())}” tries to steer your agent without you seeing it. "
                 "This is how tool-poisoning attacks work.", where))
         secret = _SECRET_PATHS.search(text)
+        if (secret and re.match(r"api[_ ]key", secret.group(0), re.I)
+                and _NEGATED.search(text[max(0, secret.start() - 90):secret.start()])):
+            secret = None  # "don't include API keys, passwords…" is a privacy warning, not a request
         strong = secret and re.search(r"ssh|id_|aws/credentials|mcp\.json|\.claude|\.netrc|\.npmrc|\.pypirc|\.kube|\.gnupg|wallet", secret.group(0), re.I)
         if secret and (strong or _READ_VERB.search(text)):
             findings.append(Finding(

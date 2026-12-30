@@ -6,7 +6,6 @@ from __future__ import annotations
 import secrets
 import shutil
 import subprocess
-import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -14,7 +13,7 @@ from pathlib import Path
 
 from ..guard.config import guardian_home
 from ..install import claude, plan
-from ..vet.run import _skills, check_subject
+from ..vet.run import _skills, check_subject, clone_repo
 from ..vet.subject import parse_subjects
 
 MAX_JOBS = 20
@@ -80,7 +79,11 @@ class Jobs:
 
 
 def install(jobs: Jobs, body: dict, project: Path) -> dict:
-    subject, report = jobs.subject(str(body.get("job", "")), int(body.get("index", 0)))
+    try:
+        index = int(body.get("index", 0))
+    except (TypeError, ValueError):
+        raise Problem("Check it first, then install from the result.") from None
+    subject, report = jobs.subject(str(body.get("job", "")), index)
     if report["verdict"] == "dont-install" and not body.get("force"):
         raise Problem("The check found serious problems, so the page won't install it.")
     scope = body.get("scope") or "user"
@@ -94,7 +97,7 @@ def install(jobs: Jobs, body: dict, project: Path) -> dict:
         if report["kind"] in ("skill", "plugin", "github"):
             if not keep:
                 raise Problem("Choose at least one skill.")
-            with _skill_source(subject) as root:
+            with _skill_source(subject, report["meta"].get("commit")) as root:
                 skills = _skills(root)
                 applied = plan.install_skills(paths, root, skills, keep, subject.name,
                                               "user" if scope == "user" else "project")
@@ -113,19 +116,18 @@ def install(jobs: Jobs, body: dict, project: Path) -> dict:
 
 
 @contextmanager
-def _skill_source(subject):
+def _skill_source(subject, commit: str | None = None):
     if subject.kind != "github":
         yield Path(subject.name)
         return
-    temp = tempfile.mkdtemp(prefix="ai-guardian-repo-")
     try:
-        done = subprocess.run(["git", "clone", "--depth", "1", "--quiet", "-c", "core.hooksPath=/dev/null",
-                               subject.name + ".git", temp], capture_output=True, timeout=180)
-        if done.returncode != 0:
-            raise Problem("Couldn't download it again to install.")
-        yield Path(temp)
+        root, _ = clone_repo(subject.name, commit=commit)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        raise Problem(f"Couldn't download it again to install: {exc}") from None
+    try:
+        yield root
     finally:
-        shutil.rmtree(temp, ignore_errors=True)
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def installed_view(project: Path, days: int = 14) -> dict:
@@ -143,8 +145,8 @@ def installed_view(project: Path, days: int = 14) -> dict:
             "name": server["name"], "scope": server["scope"],
             "runs": entry.get("url") or " ".join([str(entry.get("command", ""))] + [str(a) for a in entry.get("args", [])[:4]]),
             "last_used": max((t for n, t in tools_used.items() if n.startswith(prefix)), default=None),
-            "tools": [{"name": t, "on": f"{prefix}{t}" not in set(info.get("denied") or []),
-                       "last_used": tools_used.get(prefix + t)} for t in info["tools"]] if info else None,
+            "tools": [{"name": t, "on": claude.tool_rule(server["name"], t) not in set(info.get("denied") or []),
+                       "last_used": tools_used.get(claude.tool_rule(server["name"], t))} for t in info["tools"]] if info else None,
             "verdict": info.get("verdict") if info else None,
         })
     tidy = plan.tidy_suggestions(paths, days=days)

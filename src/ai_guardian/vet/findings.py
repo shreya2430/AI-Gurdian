@@ -21,6 +21,9 @@ VERDICTS = {
     "warning": ("review", "Review before installing"),
     "info": ("looks-ok", "No problems found"),
 }
+PARTLY = ("partly-checked", "Only partly checked")
+VERDICT_ORDER = ["looks-ok", "partly-checked", "review", "dont-install"]
+EXIT_CODES = {"looks-ok": 0, "partly-checked": 1, "review": 1, "dont-install": 3}
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,7 @@ class Report:
     not_checked: list[str] = field(default_factory=list)  # and what wasn't, with why
     sandbox: dict | None = None  # summary of the trial run
     meta: dict = field(default_factory=dict)  # registry facts: publisher, age, downloads...
+    partial: list[str] = field(default_factory=list)  # big gaps: with these, never say "No problems found"
 
     def add(self, finding: Finding) -> None:
         key = (finding.rule, finding.where, finding.title)
@@ -53,9 +57,9 @@ class Report:
             self.findings.append(finding)
 
     def verdict(self) -> tuple[str, str]:
-        if not self.findings:
-            return VERDICTS["info"]
-        worst = max(self.findings, key=lambda f: RANK[f.severity]).severity
+        worst = max((f.severity for f in self.findings), key=RANK.__getitem__, default="info")
+        if worst == "info" and self.partial:
+            return PARTLY
         return VERDICTS[worst]
 
     def sorted_findings(self) -> list[Finding]:
@@ -74,4 +78,5 @@ class Report:
             "not_checked": self.not_checked,
             "sandbox": self.sandbox,
             "meta": self.meta,
+            "partial": self.partial,
         }

@@ -72,13 +72,20 @@ _COMPILED = [(rule, sev, title, why, re.compile(pattern, re.I), scope) for rule,
 _CODE = {".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".py", ".sh", ".bash", ".zsh", ".rb", ".go", ".ps1", ".bat", ".cmd", ".json", ".jsx", ".tsx"}
 
 
-def _iter_files(root: Path, max_files: int):
+def _iter_files(root: Path, max_files: int, links: list[Path] | None = None):
     count = 0
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.endswith(".dist-info"))
+        for name in list(dirnames):
+            if (Path(dirpath) / name).is_symlink():
+                dirnames.remove(name)
+                if links is not None:
+                    links.append(Path(dirpath) / name)
         for name in sorted(filenames):
             path = Path(dirpath) / name
             if path.is_symlink():
+                if links is not None:
+                    links.append(path)
                 continue
             count += 1
             if count > max_files:
@@ -100,7 +107,8 @@ def scan_files(root: Path | str, kind: str = "package", max_files: int = 3000) -
 
     sources = set()
     files = []
-    for path in _iter_files(root, max_files):
+    links: list[Path] = []
+    for path in _iter_files(root, max_files, links):
         if path is None:
             findings.append(Finding("files.not-all-read", "info", "Not every file was read",
                                     f"It has more than {max_files} files; the first {max_files} were checked.", "", "static"))
@@ -123,7 +131,9 @@ def scan_files(root: Path | str, kind: str = "package", max_files: int = 3000) -
             continue
         try:
             if path.stat().st_size > TEXT_LIMIT:
-                add("files.large-file", "info", "It contains a very large file", f"{path.stat().st_size // 1024} KB.", rel)
+                add("files.large-file", "warning" if kind in ("skill", "plugin") else "info",
+                    "It contains a very large file that wasn't read",
+                    f"{path.stat().st_size // 1024} KB. Something hidden in it wouldn't be seen.", rel)
                 continue
             text = path.read_bytes().decode("utf-8", "replace")
         except OSError:
@@ -150,6 +160,11 @@ def scan_files(root: Path | str, kind: str = "package", max_files: int = 3000) -
             _package_json(text, rel, add)
         if path.name == "hooks.json" or (path.name == "plugin.json" and "hooks" in text) or path.name.startswith("settings"):
             _hooks(text, rel, root, add)
+    if links:
+        add("files.link", "warning" if kind in ("skill", "plugin") else "info",
+            "It contains links that weren't followed",
+            f"{len(links)} link(s), such as {links[0].relative_to(root)} -> {os.readlink(links[0])}. "
+            "Once installed, a link can point at your own files.", str(links[0].relative_to(root)))
     return findings
 
 

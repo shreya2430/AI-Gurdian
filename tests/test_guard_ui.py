@@ -255,3 +255,8 @@ def test_undo_endpoint_answers(server):
     assert data["backups"] == [] and "available" in data
     status, _, body = call(server, "POST", "/api/undo", body={"id": ""})
     assert status == 400
+
+
+def test_install_with_a_bad_index_is_a_plain_error(server):
+    status, _, body = call(server, "POST", "/api/install", body={"job": "x", "index": "two", "keep": []})
+    assert status == 400

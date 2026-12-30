@@ -9,12 +9,12 @@ import textwrap
 from typing import Any
 
 from .describe import GROUP_LABELS, GROUPS
-from .findings import Report
+from .findings import EXIT_CODES, VERDICT_ORDER, Report
 from .run import check
 
 ACTIONS = frozenset({"vet"})
 MARK = {"danger": "✗", "warning": "!", "info": "·"}
-VERDICT_MARK = {"dont-install": "✗", "review": "!", "looks-ok": "✓"}
+VERDICT_MARK = {"dont-install": "✗", "review": "!", "partly-checked": "?", "looks-ok": "✓"}
 
 
 def add_parsers(sub: Any) -> None:
@@ -42,8 +42,8 @@ def run(args: argparse.Namespace) -> int:
         print(json.dumps([r.to_dict() for r in reports], indent=2))
     else:
         print("\n\n".join(render_text(r) for r in reports))
-    worst = max((r.verdict()[0] for r in reports), key=["looks-ok", "review", "dont-install"].index)
-    return {"looks-ok": 0, "review": 1, "dont-install": 3}[worst]
+    worst = max((r.verdict()[0] for r in reports), key=VERDICT_ORDER.index)
+    return EXIT_CODES[worst]
 
 
 def render_text(report: Report) -> str:

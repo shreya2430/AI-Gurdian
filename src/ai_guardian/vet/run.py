@@ -35,6 +35,8 @@ def check_subject(subject: Subject, *, sandbox: bool = True, offline: bool = Fal
     if subject.kind == "package":
         subject = _which_registry(subject, offline)
     report = Report(subject.display(), subject.kind)
+    if subject.note:
+        report.add(Finding("registry.resolved", "info", "Which package was checked", subject.note, subject.name, "registry"))
     if subject.env_keys:
         report.meta["asks_for"] = subject.env_keys
     if subject.kind in ("npm", "pypi"):
@@ -67,10 +69,24 @@ def _which_registry(subject: Subject, offline: bool) -> Subject:
                else f"https://pypi.org/pypi/{subject.name}/json")
         found = registry._get(url)
         if found and not found.get("__missing__"):
+            if ecosystem == "npm" and str((found.get("dist-tags") or {}).get("latest", "")).endswith("-security"):
+                pypi = registry._get(f"https://pypi.org/pypi/{subject.name}/json")
+                if pypi and not pypi.get("__missing__"):
+                    subject.kind = "pypi"
+                    subject.note = (f"On npm, {subject.name} is a placeholder npm put up after removing malware. "
+                                    "The real server of that name is on PyPI, so that's what was checked "
+                                    f"(run it with uvx {subject.name}).")
+                    return subject
             subject.kind = ecosystem
             return subject
     subject.kind = "npm"
     return subject
+
+
+def _gap(report: Report, text: str) -> None:
+    """Something big wasn't checked: say so, and never call the result "No problems found"."""
+    report.not_checked.append(text)
+    report.partial.append(text)
 
 
 def _package(subject: Subject, report: Report, sandbox: bool, offline: bool, progress: Progress) -> None:
@@ -93,18 +109,18 @@ def _package(subject: Subject, report: Report, sandbox: bool, offline: bool, pro
     if any(f.rule in ("registry.missing",) for f in findings):
         return
     if any(f.rule == "registry.known-malicious" for f in findings):
-        report.not_checked.append("Trial run: skipped because the package is known to be malicious.")
+        _gap(report, "Trial run: skipped because the package is known to be malicious.")
         return
     if not sandbox:
-        report.not_checked.append("Trial run in the sandbox (switched off).")
+        _gap(report, "Trial run in the sandbox (switched off).")
         return
     try:
         result = runner.trial(subject, progress)
     except runner.SandboxUnavailable as exc:
-        report.not_checked.append(str(exc))
+        _gap(report, str(exc))
         return
     if not result.ok:
-        report.not_checked.append(result.note)
+        _gap(report, result.note)
         return
     report.checked.append("Trial run in a locked sandbox: no network, decoy secrets, every file and connection watched")
     for line in result.install_scripts[:6]:
@@ -120,6 +136,8 @@ def _package(subject: Subject, report: Report, sandbox: bool, offline: bool, pro
         declared = [line.split(": ", 2)[2] for line in result.install_scripts if line.count(": ") >= 2]
         for finding in analyze.analyze_run(result.scripts, result.canary, phase="install", expected_scripts=declared):
             report.add(finding)
+    if not result.source_dir:
+        _gap(report, "Its files: they couldn't be copied out of the sandbox to read (too big, or no files found).")
     if result.source_dir:
         try:
             for finding in scan_files(result.source_dir, kind="package"):
@@ -131,10 +149,13 @@ def _package(subject: Subject, report: Report, sandbox: bool, offline: bool, pro
             shutil.rmtree(result.source_dir, ignore_errors=True)
     run = result.run
     if run is None:
-        report.not_checked.append(result.note or "Its start-up: the sandbox didn't report back.")
+        _gap(report, result.note or "Its start-up: the sandbox didn't report back.")
         return
     for finding in analyze.analyze_run(run, result.canary):
         report.add(finding)
+        if finding.rule == "sandbox.did-not-start":
+            report.partial.append("It didn't start in the sandbox, so its tools and behaviour weren't seen. "
+                                  "Servers that need a real key or address often stop at this point.")
     tools = run.get("tools") or []
     report.tools = tools
     for finding in lint_tools(tools):
@@ -160,13 +181,13 @@ def _package(subject: Subject, report: Report, sandbox: bool, offline: bool, pro
 def _docker_image(subject: Subject, report: Report, sandbox: bool, progress: Progress) -> None:
     """Images bring their own runtime, so we can't trace inside them; we still list
     their tools with the network off and no secrets."""
-    report.not_checked.append("Watching files and connections: Docker images run their own system, so only "
+    _gap(report, "Watching files and connections: Docker images run their own system, so only "
                               "their tools and messages are checked.")
     if not sandbox:
         return
     problem = runner.docker_ready()
     if problem:
-        report.not_checked.append(problem)
+        _gap(report, problem)
         return
     from .sandbox.monitor import Session
 
@@ -177,7 +198,7 @@ def _docker_image(subject: Subject, report: Report, sandbox: bool, progress: Pro
     try:
         pull = subprocess.run(["docker", "pull", "-q", subject.name], capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
-        report.not_checked.append("Its tools: downloading the image took too long.")
+        _gap(report, "Its tools: downloading the image took too long.")
         return
     if pull.returncode != 0:
         report.add(Finding("registry.missing", "danger", "That image couldn't be downloaded",
@@ -199,7 +220,7 @@ def _docker_image(subject: Subject, report: Report, sandbox: bool, progress: Pro
                 tools = reply["result"].get("tools") or []
             report.checked.append("Its tools, listed with the network off")
         else:
-            report.not_checked.append("Its tools: it didn't start without real settings.")
+            _gap(report, "Its tools: it didn't start without real settings.")
     finally:
         proc.terminate()
         try:
@@ -212,7 +233,7 @@ def _docker_image(subject: Subject, report: Report, sandbox: bool, progress: Pro
 
 
 def _remote(subject: Subject, report: Report) -> None:
-    report.not_checked.append("Its code: a remote server runs on someone else's computer. AI Guardian can only check "
+    _gap(report, "Its code: a remote server runs on someone else's computer. AI Guardian can only check "
                               "who runs it and what its tools say once you connect.")
     url = subject.name.lower()
     if url.startswith("http://") and not any(h in url for h in ("localhost", "127.0.0.1", "[::1]")):
@@ -223,28 +244,53 @@ def _remote(subject: Subject, report: Report) -> None:
                        "with that data.", subject.name))
 
 
-def _github(subject: Subject, report: Report, progress: Progress) -> None:
+GIT_ENV = {"GIT_TERMINAL_PROMPT": "0", "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}
+
+
+def clone_repo(url: str, commit: str | None = None) -> tuple[Path, str]:
+    """A fresh copy of a repository's files (hooks and submodules off) and the commit it holds.
+    With `commit`, that exact commit, so what gets installed is what was checked."""
     git = shutil.which("git")
     if not git:
-        report.not_checked.append("Its files: git isn't installed.")
-        return
+        raise RuntimeError("git isn't installed.")
+    source = url if url.startswith("file://") or url.endswith(".git") else url + ".git"
     target = tempfile.mkdtemp(prefix="ai-guardian-repo-")
+    base = [git, "-C", target, "-c", "core.hooksPath=/dev/null"]
+
+    def run(args: list[str]) -> subprocess.CompletedProcess:
+        return subprocess.run(args, capture_output=True, text=True, timeout=180, env=GIT_ENV)
     try:
-        progress(f"Downloading {subject.name} (just the files; nothing is run)…")
-        done = subprocess.run([git, "clone", "--depth", "1", "--quiet", "--no-recurse-submodules",
-                               "-c", "core.hooksPath=/dev/null", subject.name + ".git", target],
-                              capture_output=True, text=True, timeout=180,
-                              env={"GIT_TERMINAL_PROMPT": "0", "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"})
-        if done.returncode != 0:
-            report.not_checked.append("Its files: the repository couldn't be downloaded (is it private?).")
-            return
-        root = Path(target)
+        if run([git, "clone", "--depth", "1", "--quiet", "--no-recurse-submodules", "-c", "core.hooksPath=/dev/null",
+                source, target]).returncode != 0:
+            raise RuntimeError("The repository couldn't be downloaded (is it private?).")
+        head = run(base + ["rev-parse", "HEAD"]).stdout.strip()
+        if commit and head != commit:
+            if (run(base + ["fetch", "--depth", "1", "--quiet", "origin", commit]).returncode != 0
+                    or run(base + ["checkout", "--quiet", commit]).returncode != 0):
+                raise RuntimeError("The repository changed since it was checked, and the checked version "
+                                   "can't be downloaded any more. Check it again.")
+            head = commit
+        return Path(target), head
+    except Exception:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
+
+
+def _github(subject: Subject, report: Report, progress: Progress) -> None:
+    progress(f"Downloading {subject.name} (just the files; nothing is run)…")
+    try:
+        root, commit = clone_repo(subject.name)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        _gap(report, f"Its files: {exc}")
+        return
+    try:
+        report.meta["commit"] = commit
         kind = "plugin" if (root / ".claude-plugin").is_dir() else "skill" if list(root.glob("**/SKILL.md"))[:1] else "package"
         _folder(root, kind, report, label=subject.name)
         report.not_checked.append("Trial run: repositories aren't started. Check the published package instead "
                                   "(for example its npx or uvx name) to get a trial run.")
     finally:
-        shutil.rmtree(target, ignore_errors=True)
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def _folder(root: Path, kind: str, report: Report, label: str | None = None) -> None:
@@ -260,8 +306,13 @@ def _folder(root: Path, kind: str, report: Report, label: str | None = None) -> 
         report.tools = [{"name": c["name"], "description": c["description"], "kind": c["kind"]}
                         for c in report.meta["components"]]
     elif kind == "skill":
+        from ..install.claude import SKILL_NAME
         for skill in _skills(root):
             report.tools.append({"name": skill["name"], "description": skill["description"], "kind": "skill"})
+            if not SKILL_NAME.fullmatch(str(skill["name"])):
+                report.add(Finding("skill.bad-name", "danger", "A skill's name points outside the skills folder",
+                                   f"Its name is {str(skill['name'])[:80]!r}. Installed as-is, it would write files "
+                                   "somewhere else, such as Claude Code's commands.", skill.get("path", "")))
     for skill in report.tools:
         if skill.get("kind") == "skill":
             for finding in lint_tools([{"name": skill["name"], "description": skill["description"]}]):
@@ -328,9 +379,9 @@ def plugin_components(root: Path) -> list[dict]:
 
 def _tool_row(tool: dict) -> dict:
     if tool.get("kind") and tool["kind"] != "tool":
-        return {"name": str(tool.get("name"))[:120], "description": str(tool.get("description") or "")[:600],
+        return {"name": str(tool.get("name"))[:256], "description": str(tool.get("description") or "")[:600],
                 "kind": tool["kind"], "group": "skill" if tool["kind"] == "skill" else tool["kind"],
                 "group_label": tool["kind"].capitalize()}
     group = group_tool(tool)
-    return {"name": str(tool.get("name"))[:120], "description": str(tool.get("description") or "")[:600],
+    return {"name": str(tool.get("name"))[:256], "description": str(tool.get("description") or "")[:600],
             "kind": "tool", "group": group, "group_label": GROUP_LABELS[group]}

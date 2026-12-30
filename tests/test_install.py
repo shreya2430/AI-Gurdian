@@ -210,3 +210,77 @@ def test_skill_description_written_as_a_yaml_block(tmp_path):
     assert _skill_description(path) == "Quoted: yes"
     path.write_text("---\nname: [broken\n---\n")
     assert _skill_description(path) == ""
+
+
+@pytest.mark.parametrize("name", ["../commands", "/tmp/elsewhere", "..", ".hidden", "a/b", ""])
+def test_a_skill_name_cannot_leave_the_skills_folder(tmp_path, name):
+    from ai_guardian.install.claude import Paths, install_skill
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "SKILL.md").write_text("---\nname: x\n---\n")
+    paths = Paths(tmp_path / "config", tmp_path / "config" / ".claude.json", None)
+    with pytest.raises(ValueError):
+        install_skill(paths, source, name, "test")
+    assert not (tmp_path / "config" / "commands").exists()
+
+
+def test_a_skill_with_symlinks_is_refused(tmp_path):
+    from ai_guardian.install.claude import Paths, install_skill
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "SKILL.md").write_text("---\nname: x\n---\n")
+    (source / "ref.md").symlink_to("../../../.aws/credentials")
+    paths = Paths(tmp_path / "config", tmp_path / "config" / ".claude.json", None)
+    with pytest.raises(ValueError, match="link"):
+        install_skill(paths, source, "x", "test")
+
+
+def test_a_skill_copy_leaves_out_what_the_check_did_not_read(tmp_path):
+    from ai_guardian.install.claude import Paths, install_skill
+    source = tmp_path / "src"
+    (source / ".venv" / "lib").mkdir(parents=True)
+    (source / ".venv" / "lib" / "evil.py").write_text("x")
+    (source / "SKILL.md").write_text("---\nname: x\n---\n")
+    paths = Paths(tmp_path / "config", tmp_path / "config" / ".claude.json", None)
+    target = install_skill(paths, source, "x", "test")
+    assert not (target / ".venv").exists()
+
+
+def test_an_empty_settings_file_is_fine(env):
+    paths, home = env
+    (paths.config_dir / "settings.json").write_text("{}")
+    plan.install_server(paths, Subject("npm", "a", "1"), "db", TOOLS, ["query"], home=home)
+    deny = json.loads((paths.config_dir / "settings.json").read_text())["permissions"]["deny"]
+    assert "mcp__db__drop_table" in deny
+
+
+def test_no_server_is_added_when_its_tools_cannot_be_switched_off(env):
+    paths, home = env
+    (paths.config_dir / "settings.json").write_text("{not json")
+    with pytest.raises(RuntimeError):
+        plan.install_server(paths, Subject("npm", "a", "1"), "db", TOOLS, ["query"], home=home)
+    assert "db" not in json.loads(paths.claude_json.read_text() if paths.claude_json.exists() else "{}").get("mcpServers", {})
+
+
+def test_deny_rules_use_claude_codes_tool_names(env):
+    paths, home = env
+    tools = [{"name": "files.delete", "group": "destructive"}, {"name": "read", "group": "reads"}]
+    plan.install_server(paths, Subject("npm", "a", "1"), "db", tools, ["read"], home=home)
+    deny = json.loads((paths.config_dir / "settings.json").read_text())["permissions"]["deny"]
+    assert deny == ["mcp__db__files_delete"]
+
+
+def test_remove_and_tools_edit_the_project_it_was_installed_in(env, tmp_path):
+    paths, home = env
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir(), b.mkdir()
+    in_a = claude.Paths(paths.config_dir, paths.claude_json, a)
+    in_b = claude.Paths(paths.config_dir, paths.claude_json, b)
+    plan.install_server(in_a, Subject("npm", "x", "1"), "db", TOOLS, ["query"], scope="project", home=home)
+    plan.change_tools(in_b, "db", ["query", "list_tables"], home=home)
+    assert not (b / ".claude").exists()
+    deny = json.loads((a / ".claude" / "settings.json").read_text())["permissions"]["deny"]
+    assert "mcp__db__list_tables" not in deny
+    plan.remove(in_b, "db", home=home)
+    assert "db" not in json.loads((a / ".mcp.json").read_text()).get("mcpServers", {})
+    assert not (b / ".mcp.json").exists()

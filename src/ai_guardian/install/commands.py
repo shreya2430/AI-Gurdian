@@ -6,7 +6,6 @@ import argparse
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -14,7 +13,7 @@ from typing import Any
 from ..guard.config import guardian_home
 from ..vet.commands import render_text
 from ..vet.describe import GROUP_LABELS, GROUPS
-from ..vet.run import _skills, check_subject
+from ..vet.run import _skills, check_subject, clone_repo
 from ..vet.subject import parse_subjects
 from . import claude, plan
 
@@ -168,13 +167,12 @@ def _add(args: argparse.Namespace, paths: claude.Paths) -> int:
 def _add_skills(args: argparse.Namespace, paths: claude.Paths, subject, report) -> int:
     root, temp = Path(subject.name), None
     if subject.kind == "github":
-        temp = tempfile.mkdtemp(prefix="ai-guardian-repo-")
-        done = subprocess.run(["git", "clone", "--depth", "1", "--quiet", "-c", "core.hooksPath=/dev/null",
-                               subject.name + ".git", temp], capture_output=True, timeout=180)
-        if done.returncode != 0:
-            print("Couldn't download it again to install.", file=sys.stderr)
+        try:
+            root, _ = clone_repo(subject.name, commit=report.meta.get("commit"))
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+            print(f"Couldn't download it again to install: {exc}", file=sys.stderr)
             return 1
-        root = Path(temp)
+        temp = str(root)
     try:
         skills = _skills(root)
         if not skills:
@@ -245,8 +243,8 @@ def _tools(args: argparse.Namespace, paths: claude.Paths) -> int:
               f"Remove and add it again with guardian add to choose its tools.", file=sys.stderr)
         return 1
     denied = set(info.get("denied") or [])
-    prefix = claude.tool_prefix(args.server)
-    items = [{"name": t, "group": "other", "description": "off" if f"{prefix}__{t}" in denied else "on"} for t in info["tools"]]
+    items = [{"name": t, "group": "other", "description": "off" if claude.tool_rule(args.server, t) in denied else "on"}
+             for t in info["tools"]]
     if args.only:
         keep = [t.strip() for t in args.only.split(",")]
     elif args.preset:

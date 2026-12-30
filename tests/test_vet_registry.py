@@ -61,3 +61,17 @@ def test_network_failure_is_quiet(monkeypatch):
     monkeypatch.setattr(registry, "_get", lambda url, body=None: None)
     findings, meta = check_package("some-pkg", "npm", "1.0.0")
     assert {f.rule for f in findings} <= {"registry.no-source"}
+
+
+def test_a_bare_name_skips_npms_removed_malware_placeholder_for_the_real_pypi_package(monkeypatch):
+    from ai_guardian.vet import run
+    from ai_guardian.vet.subject import Subject
+
+    def fake_get(url):
+        if "registry.npmjs.org" in url:
+            return {"name": "mcp-server-fetch", "dist-tags": {"latest": "0.0.1-security"}}
+        return {"info": {"name": "mcp-server-fetch", "version": "2026.12.25"}}
+    monkeypatch.setattr(run.registry, "_get", fake_get)
+    subject = run._which_registry(Subject("package", "mcp-server-fetch"), offline=False)
+    assert subject.kind == "pypi"
+    assert "npm" in subject.note

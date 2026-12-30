@@ -60,15 +60,28 @@ def tool_prefix(server: str) -> str:
     return "mcp__" + re.sub(r"[^A-Za-z0-9_-]", "_", server)
 
 
+def tool_rule(server: str, tool: str) -> str:
+    """The name Claude Code gives one tool, which deny rules and the usage log use:
+    it replaces anything but letters, digits, _ and - in both parts."""
+    return f"{tool_prefix(server)}__{re.sub(r'[^A-Za-z0-9_-]', '_', tool)}"
+
+
 # -- reading -------------------------------------------------------------------
 
 
 def _read(path: Path) -> dict:
+    return _read_strict(path) or {}
+
+
+def _read_strict(path: Path) -> dict | None:
+    """The file's JSON object; {} if there's no file; None if it exists but isn't a JSON object."""
+    if not path.exists():
+        return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, UnicodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
+        return None
+    return data if isinstance(data, dict) else None
 
 
 @dataclass
@@ -253,8 +266,8 @@ def remove_server(paths: Paths, name: str, scope: str = "user", home: Path | Non
 def set_denied(paths: Paths, scope: str, add: list[str] = (), remove: list[str] = (), home: Path | None = None) -> Path:
     """Add or remove deny rules (permissions.deny) in the scope's settings.json."""
     target = paths.settings_for(scope)
-    data = _read(target)
-    if target.exists() and not data:
+    data = _read_strict(target)
+    if data is None:
         raise RuntimeError(f"{target} can't be read as JSON, so AI Guardian won't change it.")
     permissions = data.setdefault("permissions", {})
     if not isinstance(permissions, dict):
@@ -277,14 +290,27 @@ def set_denied(paths: Paths, scope: str, add: list[str] = (), remove: list[str] 
     return target
 
 
+SKILL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
 def install_skill(paths: Paths, source: Path, name: str, origin: str, scope: str = "user") -> Path:
     """Copy one skill folder into Claude Code's skills folder, remembering where it came from."""
+    from ..vet.files import SKIP_DIRS
+
+    if not SKILL_NAME.fullmatch(name or ""):
+        raise ValueError(f"{name!r} isn't a usable skill name: use letters, numbers, '.', '-' and '_' only.")
     root = paths.user_skills if scope == "user" or paths.project is None else paths.project / ".claude" / "skills"
     target = root / name
+    if target.resolve().parent != root.resolve():
+        raise ValueError(f"{name!r} would be installed outside {root}.")
     if target.exists():
         raise RuntimeError(f"A skill called {name} is already installed at {target}.")
+    links = [p for p in source.rglob("*") if p.is_symlink() and not (set(p.relative_to(source).parts) & SKIP_DIRS)]
+    if links:
+        raise ValueError(f"The skill {name} contains a link ({links[0].relative_to(source)}), which the check doesn't "
+                         "follow, so it isn't installed. Copy the files it points to by hand if you trust them.")
     root.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns(".git", "node_modules", "__pycache__"))
+    shutil.copytree(source, target, symlinks=True, ignore=shutil.ignore_patterns(*SKIP_DIRS))
     _write_json(target / ".ai-guardian.json", {"source": origin, "installed": time.strftime("%Y-%m-%dT%H:%M:%S")})
     return target
 

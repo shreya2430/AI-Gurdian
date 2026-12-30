@@ -138,40 +138,38 @@ _FETCH_PYPI = r"""
 set -e
 cd /work
 uv venv -q /work/venv >/dev/null 2>&1
-built=0
+# Wheels only: building a source package runs its setup code, and here the network is on and nothing is
+# watched. Nothing of the package runs in this step, so its metadata is read by the image's own Python
+# (-I -S: no site, so a .pth file in the package can't run either).
 if ! uv pip install -q --python /work/venv/bin/python --no-build "$SPEC" >/tmp/fetch.log 2>&1; then
   if grep -qiE "no-build|build|source distribution|sdist" /tmp/fetch.log; then
-    built=1
-    uv pip install -q --python /work/venv/bin/python "$SPEC" >/tmp/fetch.log 2>&1 || { cat /tmp/fetch.log; exit 3; }
-  else
-    cat /tmp/fetch.log; exit 3
+    echo "@@FETCH@@{\"needs_build\": true}"
+    exit 0
   fi
+  cat /tmp/fetch.log; exit 3
 fi
-/work/venv/bin/python - "$built" <<'PY'
-import json, os, sys, importlib.metadata as md
-name = os.environ["NAME"]
-try:
-    dist = md.distribution(name)
-except md.PackageNotFoundError:
-    dist = None
+/usr/bin/python3 -I -S - <<'PY'
+import glob, json, os, importlib.metadata as md
+name = os.environ["NAME"].lower().replace("_", "-")
+site = glob.glob("/work/venv/lib/python3*/site-packages")
+dist = next((d for d in md.distributions(path=site)
+             if (d.metadata["Name"] or "").lower().replace("_", "-") == name), None)
 scripts = sorted(os.listdir("/work/venv/bin"))
-files = []
-version = None
+files, version, root, eps = [], None, None, []
 if dist:
     version = dist.version
     root = str(dist.locate_file(""))
     files = [str(dist.locate_file(f)) for f in (dist.files or [])][:3000]
     eps = [ep.name for ep in dist.entry_points if ep.group == "console_scripts"]
-else:
-    root, eps = None, []
 print("@@FETCH@@" + json.dumps({"version": version, "bin": eps, "venv_bin": scripts, "files": files,
-                                "root": root, "built": sys.argv[1] == "1"}))
+                                "root": root, "built": False}))
 PY
 chown -R 1000:1000 /work
 """
 
 
 def _fetch(tag: str, volume: str, subject: Subject) -> tuple[dict | None, str]:
+    marker = f"@@FETCH-{secrets.token_hex(8)}@@"  # a package can't print a fake result it can't guess
     mounts: list[str] = []
     if subject.kind == "npm" and subject.tarball:
         spec = "/pkg/package.tgz"
@@ -188,13 +186,13 @@ def _fetch(tag: str, volume: str, subject: Subject) -> tuple[dict | None, str]:
                     "--memory", "2g", "--pids-limit", "512", "-v", f"{volume}:/work", *mounts,
                     "-e", f"SPEC={spec}", "-e", f"NAME={subject.name}",
                     "-e", "UV_CACHE_DIR=/tmp/uv", "-e", "UV_PYTHON_INSTALL_DIR=/work/python", "-e", "npm_config_cache=/tmp/npm", tag, "sh", "-s"],
-                   FETCH_SECONDS, stdin=script)
+                   FETCH_SECONDS, stdin=script.replace("@@FETCH@@", marker))
     out = done.stdout + done.stderr
-    if "@@FETCH@@" not in out:
+    if marker not in out:
         return None, out
-    try:
-        return json.loads(out.split("@@FETCH@@", 1)[1].splitlines()[0]), out
-    except ValueError:
+    try:  # the last marker: the script prints it after everything else has run
+        return json.loads(out.rsplit(marker, 1)[1].splitlines()[0]), out
+    except (ValueError, IndexError):
         return None, out
 
 
@@ -250,6 +248,10 @@ def trial(subject: Subject, progress=lambda message: None) -> TrialResult:
             tail = [line for line in log.strip().splitlines() if line.strip()][-4:]
             return TrialResult(False, "Couldn't download it into the sandbox: " + (" ".join(tail)[:400] or "unknown error"),
                                fetch_log=tail)
+        if fetched.get("needs_build"):
+            return TrialResult(False, "It's only published as source code, and installing it runs its own setup "
+                               "script. That needs the network, so it wasn't run and the trial was skipped.",
+                               built_from_source=True)
         result = TrialResult(True, canary=canary, files=fetched.get("files") or [],
                              install_scripts=fetched.get("scripts") or [],
                              built_from_source=bool(fetched.get("built")), package_root=fetched.get("root"))

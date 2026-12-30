@@ -15,6 +15,7 @@ Usage: python3 monitor.py <canary> <seconds> -- <server command...>
 from __future__ import annotations
 
 import json
+import re
 import os
 import select
 import socket
@@ -313,6 +314,29 @@ def run_script(command: list[str], seconds: float) -> dict:
         return {"exit": None, "timed_out": True, "stderr": []}
 
 
+IMPORTANT = re.compile(r"\b(?:execve|connect|sendto|sendmsg|unlink|unlinkat|rename|renameat2?|chmod|fchmodat|clone3?|v?fork)\("
+                       r"|/home/trial|/proc/\d|/etc/(?:passwd|shadow)")
+
+
+def read_trace(path: str, limit: int = 20000, ordinary: int = 4000) -> list[str]:
+    """The trace, at most `limit` lines. Lines that can be evidence (secrets, processes, connections,
+    deletes) are kept first, so a server can't push them out by opening thousands of harmless files."""
+    important: list[str] = []
+    other: list[str] = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                line = line.rstrip("\n")
+                if IMPORTANT.search(line):
+                    if len(important) < limit:
+                        important.append(line)
+                elif len(other) < ordinary:
+                    other.append(line)
+    except OSError:
+        return []
+    return important + other[: max(0, limit - len(important))]
+
+
 def main() -> int:
     args = sys.argv[1:]
     install = args[0] == "--install-scripts"
@@ -324,11 +348,7 @@ def main() -> int:
     plant(canary)
     start_network()
     result = run_script(command, seconds) if install else run_server(command, seconds)
-    try:
-        with open(TRACE, encoding="utf-8", errors="replace") as handle:
-            trace_lines = handle.read().splitlines()[-20000:]
-    except OSError:
-        trace_lines = []
+    trace_lines = read_trace(TRACE)
     with lock:
         result["dns"] = list(dns_names)
         result["web"] = list(web_hits)

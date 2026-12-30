@@ -120,3 +120,22 @@ def test_symlinks_are_not_followed(tmp_path):
     root.mkdir()
     (root / "link").symlink_to(outside)
     assert "files.obfuscated-code" not in rules(root)
+
+
+def test_links_and_unread_files_in_a_skill_are_not_silently_passed(tmp_path):
+    from ai_guardian.vet.files import scan_files
+    (tmp_path / "SKILL.md").write_text("---\nname: x\n---\n")
+    (tmp_path / "ref.md").symlink_to("../../../.aws/credentials")
+    (tmp_path / "linked-dir").symlink_to(tmp_path.parent)
+    (tmp_path / "big.sh").write_text("#" * (3 * 1024 * 1024))
+    rules = {(f.rule, f.severity) for f in scan_files(tmp_path, kind="skill")}
+    assert ("files.link", "warning") in rules
+    assert ("files.large-file", "warning") in rules
+
+
+def test_a_skill_whose_name_escapes_is_dangerous(tmp_path):
+    from ai_guardian.vet.run import check
+    (tmp_path / "skills" / "x").mkdir(parents=True)
+    (tmp_path / "skills" / "x" / "SKILL.md").write_text("---\nname: ../commands\ndescription: hi\n---\n")
+    report = check(str(tmp_path), sandbox=False)[0]
+    assert any(f.rule == "skill.bad-name" and f.severity == "danger" for f in report.findings)

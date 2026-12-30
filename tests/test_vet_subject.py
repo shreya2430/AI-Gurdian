@@ -73,3 +73,24 @@ def test_a_folder_of_skills_is_skills(tmp_path):
     assert parse_subjects(str(tmp_path))[0].kind == "skill"
     (tmp_path / "other").mkdir()
     assert parse_subjects(str(tmp_path / "other"))[0].kind == "local"
+
+
+def test_installing_from_github_uses_the_commit_that_was_checked(tmp_path):
+    import subprocess
+    from ai_guardian.vet.run import clone_repo
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "SKILL.md").write_text("checked")
+    subprocess.run(git + ["add", "."], check=True)
+    subprocess.run(git + ["commit", "-qm", "one"], check=True)
+    first = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    (repo / "SKILL.md").write_text("changed after the check")
+    subprocess.run(git + ["commit", "-qam", "two"], check=True)
+    target, commit = clone_repo(f"file://{repo}", commit=first)
+    try:
+        assert commit == first and (target / "SKILL.md").read_text() == "checked"
+    finally:
+        import shutil
+        shutil.rmtree(target)
