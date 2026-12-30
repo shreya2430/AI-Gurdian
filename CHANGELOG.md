@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- Ask before destructive non-database shell actions, including risky file removals, destructive Git operations, infrastructure teardown and cloud resource deletion. Scratch paths can be marked quiet with `path:` development patterns.
+
 ## 0.2.0: the Postgres guard (not yet released)
 
 AI Guardian becomes a Claude Code plugin that stops coding agents from wrecking a Postgres database, including Supabase and Neon. Built on the `feat/postgres-guard-v1` branch, 27 December 2026.
