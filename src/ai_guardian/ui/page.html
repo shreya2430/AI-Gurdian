@@ -8,239 +8,386 @@
 <link rel="icon" href="data:,">
 <style nonce="{{NONCE}}">
 :root {
-  --paper: #fbfcfd; --ink: #18202b; --muted: #5b6573; --line: #d9dee5; --field: #ffffff; --soft: #f1f3f6;
-  --safe: #1f7a4d; --review: #8a5a00; --danger: #b42318; --calm: #4f5b93; --self: #6b4fa0;
+  --bg: #eef2f6; --panel: #ffffff; --ink: #16212e; --muted: #566476; --faint: #8794a5; --line: #d6dde6; --field: #ffffff;
+  --guard: #0f5e63; --guard-soft: #dcecec; --on-guard: #ffffff;
+  --safe: #17734a; --safe-soft: #e2f2e9;
+  --review: #8a5a00; --review-soft: #fbefd6;
+  --danger: #b42318; --danger-soft: #fbe6e2;
+  --calm: #44508f; --calm-soft: #e7e9f6;
   --focus: #2f6fdb;
+  --round: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #12171e; --ink: #e5e9ef; --muted: #9aa4b2; --line: #2b3440; --field: #0d1218; --soft: #19212b;
-    --safe: #5cc48f; --review: #e0b24d; --danger: #f2776b; --calm: #9ba8ef; --self: #bda6f2; --focus: #7aa7ff;
+    --bg: #0f151c; --panel: #161e27; --ink: #e4e9ef; --muted: #9ba7b6; --faint: #6d7a8a; --line: #27313d; --field: #0c1117;
+    --guard: #5fb3b3; --guard-soft: #173335; --on-guard: #0c1117;
+    --safe: #5cc48f; --safe-soft: #15301f;
+    --review: #e2b453; --review-soft: #33280f;
+    --danger: #f2786c; --danger-soft: #3a1a17;
+    --calm: #9ea9ee; --calm-soft: #1f2340;
+    --focus: #7aa7ff;
   }
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.55 var(--sans); }
-.wrap { max-width: 1040px; margin: 0 auto; padding: 0 32px; }
-header { padding: 30px 0 0; border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
-h1 { font-size: 22px; line-height: 1.2; letter-spacing: -0.01em; font-weight: 700; margin: 0; }
-h2 { font-size: 26px; line-height: 1.2; letter-spacing: -0.015em; font-weight: 680; margin: 0 0 8px; }
-h3 { font-size: 16px; line-height: 1.35; font-weight: 640; margin: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--sans); }
 p { margin: 0; }
-.state { display: flex; gap: 8px; align-items: baseline; color: var(--muted); font-size: 14px; }
-.state .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); transform: translateY(0.5px); }
-.state.on .dot { background: var(--safe); } .state.setting-up .dot { background: var(--review); } .state.off .dot { background: var(--danger); }
-nav { display: flex; gap: 4px; margin-top: 22px; overflow-x: auto; }
+h1, h2, h3, h4 { font-family: var(--round); margin: 0; }
+code, .mono { font-family: var(--mono); font-size: .9em; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+svg.icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- Frame: a side menu that says what each part is for ---- */
+.frame { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; padding: 28px 18px; border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 22px; }
+.brand { display: flex; gap: 10px; align-items: center; padding: 0 8px; }
+.brand svg { width: 30px; height: 30px; color: var(--guard); }
+.brand h1 { font-size: 20px; font-weight: 750; letter-spacing: -0.01em; }
+.about { color: var(--muted); font-size: 13.5px; padding: 0 8px; }
+.state { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); padding: 10px 12px; border-radius: 10px; background: var(--bg); margin: 0 8px; }
+.state .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--faint); margin-top: 5px; }
+.state.on .dot { background: var(--safe); } .state.setting-up .dot { background: var(--review); } .state.off .dot { background: var(--calm); }
+nav { display: flex; flex-direction: column; gap: 4px; }
 nav button {
-  font: 560 14.5px/1 var(--sans); color: var(--muted); background: none; border: 0; border-bottom: 3px solid transparent;
-  padding: 10px 12px 13px; cursor: pointer; white-space: nowrap; border-radius: 0;
+  display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 12px; text-align: left; width: 100%;
+  font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: 10px; padding: 11px 12px; cursor: pointer;
 }
-nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
-nav button:hover { color: var(--ink); }
-nav .count { font-weight: 500; color: var(--muted); margin-left: 4px; }
-main.wrap { padding-top: 34px; padding-bottom: 80px; }
+nav button svg { grid-row: 1 / span 2; margin-top: 1px; color: var(--muted); }
+nav .title { font-family: var(--round); font-weight: 650; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+nav .desc { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+nav .count { font: 600 11.5px/1 var(--sans); color: var(--muted); background: var(--bg); border-radius: 999px; padding: 3px 7px; }
+nav .count:empty { display: none; }
+nav button:hover { background: var(--bg); }
+nav button[aria-selected="true"] { background: var(--guard-soft); }
+nav button[aria-selected="true"] svg, nav button[aria-selected="true"] .title { color: var(--guard); }
+.side .foot { margin-top: auto; color: var(--faint); font-size: 12px; padding: 0 8px; }
+
+main { padding: 40px 48px 96px; max-width: 900px; width: 100%; }
 [role="tabpanel"][hidden] { display: none; }
-.lede { color: var(--muted); max-width: 66ch; margin-bottom: 22px; }
+.page-head { margin-bottom: 26px; display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; }
+.page-head h2 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; font-weight: 750; }
+.page-head p { color: var(--muted); max-width: 62ch; margin-top: 8px; font-size: 15.5px; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
+.card + .card, .card + .stack, .stack + .card { margin-top: 18px; }
+.card h3 { font-size: 17px; font-weight: 700; }
+.card .sub { color: var(--muted); font-size: 13.5px; margin-top: 4px; }
+
 label { display: block; font-size: 13.5px; font-weight: 600; margin-bottom: 6px; }
 .optional { font-weight: 400; color: var(--muted); }
 textarea, input, select {
   display: block; width: 100%; padding: 10px 12px; font: 14px/1.5 var(--mono); color: var(--ink);
-  background: var(--field); border: 1px solid var(--line); border-radius: 8px;
+  background: var(--field); border: 1px solid var(--line); border-radius: 10px;
 }
 select { font-family: var(--sans); }
 textarea { resize: vertical; min-height: 64px; }
-#vet-text { font-size: 16px; min-height: 92px; padding: 14px 16px; }
-.examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; align-items: center; color: var(--muted); font-size: 13.5px; }
-.chip { font: 13px/1 var(--mono); color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px; cursor: pointer; }
-.chip:hover { border-color: var(--muted); }
+#vet-text { font-size: 15.5px; min-height: 84px; padding: 14px 16px; }
 .row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.check { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; margin: 0; font-size: 14px; color: var(--muted); }
+.check { display: inline-flex; align-items: center; gap: 8px; font-weight: 400; margin: 0; font-size: 13.5px; color: var(--muted); }
 .check input { width: auto; display: inline; margin: 0; }
 button {
-  font: 600 14.5px/1 var(--sans); color: var(--paper); background: var(--ink); border: 1px solid var(--ink);
-  border-radius: 8px; padding: 11px 18px; cursor: pointer;
+  font: 650 14.5px/1 var(--sans); color: var(--on-guard); background: var(--guard); border: 1px solid var(--guard);
+  border-radius: 10px; padding: 11px 18px; cursor: pointer;
 }
-button.quiet { color: var(--ink); background: transparent; border-color: var(--line); font-weight: 520; padding: 8px 12px; }
-button.danger { color: var(--danger); background: transparent; border-color: var(--line); font-weight: 520; padding: 8px 12px; }
-button.big { font-size: 16px; padding: 14px 22px; }
+button.quiet { color: var(--ink); background: var(--panel); border-color: var(--line); font-weight: 550; padding: 8px 13px; }
+button.danger { color: var(--danger); background: var(--panel); border-color: var(--line); font-weight: 550; padding: 8px 13px; }
+button.danger[data-confirm="1"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+button.big { font-size: 16px; padding: 14px 24px; }
 button:disabled { opacity: .55; cursor: progress; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-code, .mono { font-family: var(--mono); font-size: .92em; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; align-items: center; color: var(--muted); font-size: 13px; }
+.chip { font: 12.5px/1 var(--mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 7px 11px; }
+.chip:hover { border-color: var(--guard); }
 .error { color: var(--danger); margin-top: 14px; }
+form.card > .row { margin-top: 18px; }
+#verdict:not(:empty), #vet-result:not(:empty), #vet-live { margin-top: 20px; }
+#undo-status:not(:empty) { margin-bottom: 18px; }
 .empty { color: var(--muted); }
 .muted { color: var(--muted); }
 .small { font-size: 13.5px; }
 
+/* ---- The four steps of checking and installing (a real sequence) ---- */
+.steps { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 18px; padding: 0; counter-reset: step; align-items: stretch; }
+.steps li { counter-increment: step; display: flex; gap: 10px; align-items: center; font-size: 13.5px; color: var(--faint); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); min-height: 62px; margin: 0; }
+.steps li::before { content: counter(step); flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12.5px/1 var(--round); background: var(--bg); color: var(--muted); }
+.steps li b { display: block; color: inherit; font-family: var(--round); font-size: 14px; }
+.steps li.now { color: var(--ink); border-color: var(--guard); }
+.steps li.now::before { background: var(--guard); color: var(--on-guard); }
+.steps li.done { color: var(--muted); }
+.steps li.done::before { content: "✓"; background: var(--guard-soft); color: var(--guard); }
+
+details.help { margin-top: 16px; }
+details.help summary { cursor: pointer; color: var(--guard); font-weight: 600; font-size: 13.5px; }
+.glossary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; margin-top: 12px; font-size: 13.5px; color: var(--muted); }
+.glossary b { color: var(--ink); display: block; font-family: var(--round); }
+
 /* Progress while a check runs */
-.progress { list-style: none; margin: 26px 0 0; padding: 0; }
-.progress li { display: flex; gap: 12px; align-items: baseline; padding: 5px 0; color: var(--muted); }
-.progress li::before { content: "✓"; color: var(--safe); flex: none; width: 14px; }
-.progress li.now { color: var(--ink); }
-.progress li.now::before { content: "•"; color: var(--calm); }
+.progress { list-style: none; margin: 0; padding: 0; }
+.progress li { display: flex; gap: 12px; align-items: baseline; padding: 6px 0; color: var(--muted); }
+.progress li::before { content: "✓"; color: var(--safe); flex: none; width: 14px; font-weight: 700; }
+.progress li.now { color: var(--ink); font-weight: 550; }
+.progress li.now::before { content: "●"; color: var(--guard); }
 @media (prefers-reduced-motion: no-preference) {
   .progress li.now::before { animation: pulse 1.1s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: .2; } }
-  .verdict.fresh { animation: settle 200ms ease-out; }
-  @keyframes settle { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .verdict.fresh { animation: settle 240ms ease-out; }
+  @keyframes settle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 }
 
-/* The verdict: one big line, a tone on the left, the facts under it */
-.result { margin-top: 34px; }
-.result + .result { border-top: 1px solid var(--line); padding-top: 34px; }
-.verdict { padding-left: 22px; border-left: 5px solid var(--tone); }
-.tone-looks-ok, .tone-read, .tone-allow { --tone: var(--safe); }
-.tone-review, .tone-write, .tone-ask { --tone: var(--review); }
-.tone-dont-install, .tone-destructive, .tone-deny { --tone: var(--danger); }
-.tone-unknown, .tone-unseen, .tone-none, .tone-partly-checked { --tone: var(--calm); } .tone-self { --tone: var(--self); }
-.outcome { font-size: 40px; line-height: 1.05; letter-spacing: -0.025em; font-weight: 720; color: var(--tone); margin: 0; }
-.subject { font: 15px/1.4 var(--mono); margin-top: 8px; overflow-wrap: anywhere; }
-.facts { color: var(--muted); font-size: 14px; margin-top: 4px; }
+/* ---- The verdict: the one bold thing on the page ---- */
+.tone-looks-ok, .tone-read, .tone-allow { --tone: var(--safe); --tone-soft: var(--safe-soft); }
+.tone-review, .tone-write, .tone-ask { --tone: var(--review); --tone-soft: var(--review-soft); }
+.tone-dont-install, .tone-destructive, .tone-deny { --tone: var(--danger); --tone-soft: var(--danger-soft); }
+.tone-partly-checked, .tone-unknown, .tone-unseen, .tone-none { --tone: var(--calm); --tone-soft: var(--calm-soft); }
+.tone-self { --tone: var(--calm); --tone-soft: var(--calm-soft); }
+.result + .result { margin-top: 34px; }
+.verdict { background: var(--tone-soft); border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent); border-radius: 16px; padding: 26px 28px; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 4px 20px; }
+.verdict .badge-icon { grid-row: 1 / span 4; width: 56px; height: 56px; border-radius: 16px; background: var(--tone); color: var(--panel); display: grid; place-items: center; }
+.verdict .badge-icon svg { width: 30px; height: 30px; stroke-width: 2.2; }
+.outcome { font: 780 32px/1.1 var(--round); letter-spacing: -0.02em; color: var(--tone); }
+.subject { font: 14px/1.4 var(--mono); overflow-wrap: anywhere; margin-top: 6px; }
+.facts { color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+.meaning { margin-top: 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; font-size: 14.5px; }
+.meaning dt { font-weight: 700; color: var(--tone); font-family: var(--round); }
+.meaning dd { margin: 0; }
+.message { margin: 14px 0 0; padding: 12px 14px; font: 12.5px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.effects { margin: 10px 0 0; padding-left: 18px; }
 
-.findings { list-style: none; margin: 22px 0 0; padding: 0; }
-.finding { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 2px 10px; padding: 12px 0; border-top: 1px solid var(--line); }
-.finding .mark { grid-row: 1 / span 3; font-weight: 800; font-size: 15px; line-height: 1.4; text-align: center; }
-.finding.danger .mark { color: var(--danger); } .finding.warning .mark { color: var(--review); } .finding.info .mark { color: var(--calm); }
-.finding p { color: var(--muted); font-size: 14px; }
-.finding .where { font: 12.5px/1.5 var(--mono); overflow-wrap: anywhere; }
-.badge { font: 600 11.5px/1 var(--sans); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; margin-left: 8px; vertical-align: 2px; }
-.coverage { margin-top: 18px; font-size: 13.5px; color: var(--muted); }
-.coverage li { margin: 2px 0; }
-details > summary { cursor: pointer; color: var(--muted); font-size: 13.5px; margin-top: 14px; }
-.log-tail { font: 12.5px/1.5 var(--mono); background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }
+/* Findings, grouped by how much they matter */
+.group-head { display: flex; align-items: center; gap: 10px; margin: 24px 0 8px; font: 700 15px/1.3 var(--round); }
+.group-head .pill { font: 650 12px/1 var(--sans); border-radius: 999px; padding: 5px 9px; background: var(--tone-soft); color: var(--tone); }
+.sev-danger { --tone: var(--danger); --tone-soft: var(--danger-soft); }
+.sev-warning { --tone: var(--review); --tone-soft: var(--review-soft); }
+.sev-info { --tone: var(--calm); --tone-soft: var(--calm-soft); }
+.findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.finding { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--tone); border-radius: 10px; padding: 12px 16px; }
+.finding h4 { font-size: 15px; font-weight: 650; }
+.finding p { color: var(--muted); font-size: 13.5px; margin-top: 3px; }
+.finding .where { font: 12px/1.5 var(--mono); overflow-wrap: anywhere; color: var(--faint); }
+.tag { font: 600 11.5px/1 var(--sans); color: var(--guard); background: var(--guard-soft); border-radius: 999px; padding: 4px 8px; margin-left: 8px; vertical-align: 2px; }
+.coverage { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 22px; }
+.coverage h4 { font-size: 14px; margin-bottom: 6px; }
+.coverage ul { list-style: none; margin: 0; padding: 0; font-size: 13.5px; color: var(--muted); }
+.coverage li { display: flex; gap: 8px; padding: 3px 0; }
+.coverage .yes li::before { content: "✓"; color: var(--safe); font-weight: 700; }
+.coverage .no li::before { content: "○"; color: var(--faint); }
+details > summary { cursor: pointer; }
+details.log { margin-top: 14px; font-size: 13.5px; }
+details.log summary { color: var(--muted); }
+.log-tail { font: 12px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }
 
 /* Picking tools */
-.pick { margin-top: 30px; }
-.presets { display: flex; gap: 0; margin: 12px 0 16px; border: 1px solid var(--line); border-radius: 8px; width: fit-content; max-width: 100%; overflow-x: auto; }
-.presets button { background: transparent; color: var(--ink); border: 0; border-right: 1px solid var(--line); border-radius: 0; font-weight: 520; padding: 9px 14px; white-space: nowrap; }
-.presets button:last-child { border-right: 0; }
-.presets button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.group { margin-top: 14px; }
-.group h4 { font-size: 13px; font-weight: 650; margin: 0 0 4px; display: flex; gap: 8px; align-items: center; }
-.group h4::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--tone); }
+.pick { margin-top: 22px; }
+.presets { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 4px; align-items: center; }
+.presets .label { color: var(--muted); font-size: 13.5px; margin-right: 4px; }
+.presets button { background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-weight: 550; padding: 8px 13px; border-radius: 999px; }
+.presets button[aria-pressed="true"] { background: var(--guard); border-color: var(--guard); color: var(--on-guard); }
+.tool-group { margin-top: 18px; }
+.tool-group header { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.tool-group header h4 { font-size: 14.5px; display: flex; gap: 8px; align-items: center; }
+.tool-group header h4::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--tone); }
+.tool-group header p { color: var(--muted); font-size: 13px; }
 .g-reads { --tone: var(--safe); } .g-changes { --tone: var(--review); } .g-destructive, .g-runs-commands { --tone: var(--danger); }
-.g-sends-out { --tone: var(--self); } .g-other, .g-skill, .g-command, .g-agent, .g-hook, .g-mcp { --tone: var(--calm); }
-.tool { display: grid; grid-template-columns: 22px minmax(0, 220px) minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); font-weight: 400; margin: 0; cursor: pointer; }
-.tool input { width: auto; margin: 0; }
-.tool .name { font: 13.5px/1.4 var(--mono); overflow-wrap: anywhere; }
-.tool .desc { color: var(--muted); font-size: 13.5px; }
-.install-bar { display: grid; grid-template-columns: minmax(0, 1fr) 210px auto; gap: 14px; align-items: end; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.g-sends-out { --tone: var(--calm); } .g-other, .g-skill, .g-command, .g-agent, .g-hook, .g-mcp { --tone: var(--faint); }
+.tool { display: grid; grid-template-columns: 22px minmax(0, 220px) minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 8px 4px; border-bottom: 1px solid var(--line); font-weight: 400; margin: 0; cursor: pointer; border-radius: 6px; }
+.tool:hover { background: var(--bg); }
+.tool input { width: auto; margin: 0; accent-color: var(--guard); }
+.tool .name { font: 13px/1.4 var(--mono); overflow-wrap: anywhere; }
+.tool .desc { color: var(--muted); font-size: 13px; }
+.install-bar { display: grid; grid-template-columns: minmax(0, 1fr) 240px auto; gap: 14px; align-items: end; margin-top: 22px; padding: 18px; border-radius: 12px; background: var(--bg); }
 .install-bar label { margin-bottom: 4px; }
-.done { margin-top: 18px; padding: 14px 16px; border-left: 4px solid var(--safe); background: var(--soft); border-radius: 0 6px 6px 0; }
-.done ul { margin: 6px 0 0; padding-left: 18px; }
+.done { margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: var(--safe-soft); border: 1px solid color-mix(in srgb, var(--safe) 30%, transparent); }
+.done strong { color: var(--safe); font-family: var(--round); }
+.done ul { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; }
 
 /* Lists of installed things, backups, decisions */
-.list { list-style: none; margin: 10px 0 0; padding: 0; }
+.list { list-style: none; margin: 12px 0 0; padding: 0; }
 .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 18px; padding: 14px 0; border-top: 1px solid var(--line); align-items: start; }
-.item .name { font: 600 14.5px/1.4 var(--mono); overflow-wrap: anywhere; }
-#undo .item .name { font-family: var(--sans); }
-#undo-status .done { margin: 0 0 18px; }
-.item .meta { color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; }
+.item:first-child { border-top: 0; padding-top: 0; }
+.item:last-child { padding-bottom: 0; }
+.card > .list:first-child { margin-top: 0; }
+.item .name { font: 650 15px/1.4 var(--round); overflow-wrap: anywhere; }
+.item .meta { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.item .meta.mono { font-family: var(--mono); font-size: 12px; color: var(--faint); }
 .item .buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .item .more { grid-column: 1 / -1; }
-.item .more .tool .name { font: 13.5px/1.4 var(--mono); }
-.section { margin-top: 36px; }
-.section:first-child { margin-top: 0; }
-.head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
-.unused { border-left: 4px solid var(--review); padding-left: 16px; margin-top: 18px; }
-.scroll { overflow-x: auto; margin-top: 12px; }
+.item .more .tool .name { font: 13px/1.4 var(--mono); }
+.meter { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+.meter span.bar { width: 90px; height: 6px; border-radius: 999px; background: var(--bg); overflow: hidden; display: inline-block; position: relative; }
+.meter span.fill { position: absolute; inset: 0 auto 0 0; background: var(--guard); border-radius: 999px; }
+.unused { border-color: color-mix(in srgb, var(--review) 40%, var(--line)); background: var(--review-soft); }
+.unused h3 { color: var(--review); }
+.notice { color: var(--muted); font-size: 13.5px; display: flex; gap: 10px; align-items: flex-start; }
+.notice svg { color: var(--guard); }
+.scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 560px; }
-th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 16px 8px 0; border-bottom: 1px solid var(--line); }
+th { text-align: left; font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 0 16px 8px 0; border-bottom: 1px solid var(--line); }
 td { padding: 9px 16px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .decision { font-weight: 650; }
 .decision.allow { color: var(--safe); } .decision.ask { color: var(--review); } .decision.deny { color: var(--danger); }
-.message { margin: 8px 0 0; padding: 12px 14px; font: 13px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; }
-.effects { margin: 10px 0 0; padding-left: 18px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 10px; }
+.legend b.allow { color: var(--safe); } .legend b.ask { color: var(--review); } .legend b.deny { color: var(--danger); }
+.mini-findings { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
 
-@media (max-width: 760px) {
-  .wrap { padding: 0 18px; }
-  .outcome { font-size: 31px; }
+@media (max-width: 900px) {
+  .frame { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 18px 14px 10px; gap: 12px; }
+  .about, .side .foot { display: none; }
+  nav { flex-direction: row; overflow-x: auto; }
+  nav button { grid-template-columns: 20px auto; white-space: nowrap; padding: 9px 12px; }
+  nav .desc { display: none; }
+  main { padding: 26px 18px 80px; }
+  .steps { grid-template-columns: 1fr 1fr; }
+  .glossary, .coverage { grid-template-columns: minmax(0, 1fr); }
   .install-bar { grid-template-columns: minmax(0, 1fr); }
   .tool { grid-template-columns: 22px minmax(0, 1fr); }
   .tool .desc { grid-column: 2; }
   .item { grid-template-columns: minmax(0, 1fr); }
   .item .buttons { justify-content: flex-start; }
+  .verdict { grid-template-columns: minmax(0, 1fr); padding: 20px; }
+  .verdict .badge-icon { grid-row: auto; width: 44px; height: 44px; }
+  .outcome { font-size: 26px; }
 }
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
+<div class="frame">
+  <aside class="side">
     <div class="brand">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
       <h1>AI Guardian</h1>
-      <p class="state" id="state" role="status"><span class="dot"></span><span id="state-text">Checking your setup…</span></p>
     </div>
-    <nav role="tablist" aria-label="Sections">
-      <button role="tab" id="tab-check" aria-controls="panel-check" aria-selected="true">Check &amp; install</button>
-      <button role="tab" id="tab-installed" aria-controls="panel-installed" aria-selected="false" tabindex="-1">What you have<span class="count" id="installed-count"></span></button>
-      <button role="tab" id="tab-undo" aria-controls="panel-undo" aria-selected="false" tabindex="-1">Undo<span class="count" id="undo-count"></span></button>
-      <button role="tab" id="tab-try" aria-controls="panel-try" aria-selected="false" tabindex="-1">Try a command</button>
-      <button role="tab" id="tab-activity" aria-controls="panel-activity" aria-selected="false" tabindex="-1">Activity</button>
+    <p class="about">Watches what your AI agent is about to do, asks you before anything risky, and checks tools before you install them.</p>
+    <p class="state" id="state" role="status"><span class="dot"></span><span id="state-text">Checking your setup…</span></p>
+    <nav role="tablist" aria-label="Sections" aria-orientation="vertical">
+      <button role="tab" id="tab-check" aria-controls="panel-check" aria-selected="true">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/><path d="M8.5 11l2 2 3.5-3.5"/></svg>
+        <span class="title">Check &amp; install</span>
+        <span class="desc">Is a tool safe? Install only the parts you need.</span>
+      </button>
+      <button role="tab" id="tab-installed" aria-controls="panel-installed" aria-selected="false" tabindex="-1">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>
+        <span class="title">What you have <span class="count" id="installed-count"></span></span>
+        <span class="desc">Turn tools off, remove what you don't use.</span>
+      </button>
+      <button role="tab" id="tab-undo" aria-controls="panel-undo" aria-selected="false" tabindex="-1">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5L4 10l5 5"/><path d="M4 10h10a6 6 0 010 12h-3"/></svg>
+        <span class="title">Undo <span class="count" id="undo-count"></span></span>
+        <span class="desc">Bring back what an approved delete removed.</span>
+      </button>
+      <button role="tab" id="tab-try" aria-controls="panel-try" aria-selected="false" tabindex="-1">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10l3 2-3 2"/><path d="M12 15h5"/></svg>
+        <span class="title">Try some SQL</span>
+        <span class="desc">See what AI Guardian would do with it, without running it.</span>
+      </button>
+      <button role="tab" id="tab-activity" aria-controls="panel-activity" aria-selected="false" tabindex="-1">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+        <span class="title">Activity</span>
+        <span class="desc">What it decided lately, and your setup.</span>
+      </button>
     </nav>
-  </div>
-</header>
+    <p class="foot">Runs only on this computer. Nothing is sent anywhere.</p>
+  </aside>
 
-<main class="wrap">
-  <!-- Check & install -->
-  <section role="tabpanel" id="panel-check" aria-labelledby="tab-check">
-    <h2>Is it safe to install?</h2>
-    <p class="lede">Paste what you were told to install: a package name, an <code>npx</code> or <code>uvx</code> command, an MCP config, a GitHub link or a folder. AI Guardian checks it, gives it a trial run in a locked sandbox when Docker is running, and then lets you install only the parts you need.</p>
-    <form id="vet-form" novalidate>
-      <label for="vet-text">What do you want to install?</label>
-      <textarea id="vet-text" spellcheck="false" autocomplete="off" placeholder="npx -y @modelcontextprotocol/server-postgres"></textarea>
-      <div class="examples"><span>Try:</span>
-        <button type="button" class="chip" data-example="npx -y @modelcontextprotocol/server-everything">npx -y @modelcontextprotocol/server-everything</button>
-        <button type="button" class="chip" data-example="uvx mcp-server-fetch">uvx mcp-server-fetch</button>
-        <button type="button" class="chip" data-example="mcp-server-github">mcp-server-github</button>
+  <main>
+    <!-- Check & install -->
+    <section role="tabpanel" id="panel-check" aria-labelledby="tab-check">
+      <div class="page-head"><div>
+        <h2>Check before you install</h2>
+        <p>Found an MCP server, skill or plugin you want to add to Claude Code? Paste it here. AI Guardian checks whether it's safe, then installs only the parts you choose.</p>
+      </div></div>
+
+      <ol class="steps" id="steps" aria-label="Steps">
+        <li class="now"><span><b>Paste</b>what to install</span></li>
+        <li><span><b>Check</b>is it safe?</span></li>
+        <li><span><b>Choose</b>the tools you need</span></li>
+        <li><span><b>Install</b>into Claude Code</span></li>
+      </ol>
+
+      <form id="vet-form" class="card" novalidate>
+        <label for="vet-text">What do you want to install?</label>
+        <textarea id="vet-text" spellcheck="false" autocomplete="off" placeholder="npx -y @modelcontextprotocol/server-postgres"></textarea>
+        <div class="examples"><span>Try one:</span>
+          <button type="button" class="chip" data-example="npx -y @modelcontextprotocol/server-everything">npx -y @modelcontextprotocol/server-everything</button>
+          <button type="button" class="chip" data-example="uvx mcp-server-fetch">uvx mcp-server-fetch</button>
+          <button type="button" class="chip" data-example="npx -y @playwright/mcp">npx -y @playwright/mcp</button>
+        </div>
+        <div class="row">
+          <button type="submit" class="big" id="vet-button">Check it</button>
+          <label class="check"><input type="checkbox" id="vet-sandbox" checked> Also do a test run in a locked box (needs Docker, up to a minute)</label>
+        </div>
+        <details class="help">
+          <summary>New to this? What these words mean</summary>
+          <div class="glossary">
+            <p><b>MCP server</b>Gives Claude new tools, like reading a database or opening web pages. It runs with your permissions, so it can do anything you can.</p>
+            <p><b>Skill</b>A set of written instructions Claude follows for one kind of task, like making slides.</p>
+            <p><b>Plugin</b>A bundle of skills, commands and settings that you install together.</p>
+            <p><b>Test run</b>AI Guardian starts it inside a locked box on your computer, with no internet and fake passwords, and watches what it tries to do.</p>
+          </div>
+        </details>
+      </form>
+
+      <div id="vet-live" class="card" hidden><ol class="progress" id="vet-progress" aria-live="polite"></ol></div>
+      <div id="vet-result"></div>
+    </section>
+
+    <!-- What you have -->
+    <section role="tabpanel" id="panel-installed" aria-labelledby="tab-installed" hidden>
+      <div class="page-head"><div>
+        <h2>What you have</h2>
+        <p>Everything Claude Code can use. Every tool is something the AI might call, so fewer tools means fewer surprises and a faster, cheaper Claude.</p>
+      </div><button type="button" class="quiet" id="installed-refresh">Refresh</button></div>
+      <div id="installed"><p class="empty">Loading…</p></div>
+    </section>
+
+    <!-- Undo -->
+    <section role="tabpanel" id="panel-undo" aria-labelledby="tab-undo" hidden>
+      <div class="page-head"><div>
+        <h2>Undo</h2>
+        <p>When an agent wants to delete files, rewrite git history or drop a local database table, AI Guardian saves a copy first. If you approve and regret it, bring it back here. Copies are kept for 7 days.</p>
+      </div><button type="button" class="quiet" id="undo-refresh">Refresh</button></div>
+      <div id="undo-status" aria-live="polite"></div>
+      <div id="undo"><p class="empty">Loading…</p></div>
+    </section>
+
+    <!-- Try a command -->
+    <section role="tabpanel" id="panel-try" aria-labelledby="tab-try" hidden>
+      <div class="page-head"><div>
+        <h2>Try some SQL</h2>
+        <p>Type SQL an agent might run on your database. You'll see whether AI Guardian lets it run, asks you first, or blocks it, and the exact message you'd see. Nothing is run.</p>
+      </div></div>
+      <form id="try-form" class="card" novalidate>
+        <label for="sql">SQL</label>
+        <textarea id="sql" spellcheck="false" autocomplete="off">DROP TABLE users;</textarea>
+        <div class="examples"><span>Try one:</span>
+          <button type="button" class="chip" data-try="SELECT * FROM users LIMIT 10;">SELECT * FROM users LIMIT 10;</button>
+          <button type="button" class="chip" data-try="DELETE FROM orders;">DELETE FROM orders;</button>
+          <button type="button" class="chip" data-try="UPDATE users SET plan = 'free';">UPDATE users SET plan = 'free';</button>
+          <button type="button" class="chip" data-try="TRUNCATE audit_log;">TRUNCATE audit_log;</button>
+        </div>
+        <label for="target" class="small">Which database <span class="optional">(optional, for example host:localhost)</span></label>
+        <input id="target" spellcheck="false" autocomplete="off" placeholder="host:localhost">
+        <div class="row" ><button type="submit" id="try-button">Show what happens</button><span class="muted small" id="try-keys"></span></div>
+      </form>
+      <div id="verdict" class="result" aria-live="polite"></div>
+    </section>
+
+    <!-- Activity -->
+    <section role="tabpanel" id="panel-activity" aria-labelledby="tab-activity" hidden>
+      <div class="page-head"><div>
+        <h2>Activity</h2>
+        <p>What AI Guardian decided recently. It never keeps the SQL or command itself, only what kind it was.</p>
+      </div><button type="button" class="quiet" id="log-refresh">Refresh</button></div>
+      <div class="card">
+        <h3>Recent decisions</h3>
+        <p class="legend"><span><b class="allow">Allowed</b> ran without a question</span><span><b class="ask">Asked</b> you were asked first</span><span><b class="deny">Blocked</b> stopped (strict mode)</span></p>
+        <div id="log"><p class="empty">Loading…</p></div>
       </div>
-      <div class="row">
-        <button type="submit" class="big" id="vet-button">Check it</button>
-        <label class="check"><input type="checkbox" id="vet-sandbox" checked> Trial run in the sandbox (needs Docker, takes up to a minute)</label>
-      </div>
-    </form>
-    <ol class="progress" id="vet-progress" aria-live="polite"></ol>
-    <div id="vet-result"></div>
-  </section>
-
-  <!-- What you have -->
-  <section role="tabpanel" id="panel-installed" aria-labelledby="tab-installed" hidden>
-    <div class="head"><h2>What you have</h2><button type="button" class="quiet" id="installed-refresh">Refresh</button></div>
-    <p class="lede">Everything Claude Code can use: MCP servers, skills and plugins. Switch off tools you don't need, and remove what you don't use.</p>
-    <div id="installed"><p class="empty">Loading…</p></div>
-  </section>
-
-  <!-- Undo -->
-  <section role="tabpanel" id="panel-undo" aria-labelledby="tab-undo" hidden>
-    <div class="head"><h2>Undo</h2><button type="button" class="quiet" id="undo-refresh">Refresh</button></div>
-    <p class="lede">Before an agent deletes files, rewrites git history or drops a table, and you approve it, AI Guardian saves what's about to be lost. Bring it back here. Backups are kept for 7 days.</p>
-    <div id="undo-status" aria-live="polite"></div>
-    <div id="undo"><p class="empty">Loading…</p></div>
-  </section>
-
-  <!-- Try a command -->
-  <section role="tabpanel" id="panel-try" aria-labelledby="tab-try" hidden>
-    <h2>Try a command</h2>
-    <p class="lede">Paste SQL or a shell command to see what AI Guardian would do if an agent ran it. Nothing runs.</p>
-    <form id="try-form" novalidate>
-      <label for="sql">SQL or command</label>
-      <textarea id="sql" spellcheck="false" autocomplete="off">DROP TABLE users;</textarea>
-      <label for="target" class="small">Database <span class="optional">(optional, e.g. host:localhost)</span></label>
-      <input id="target" spellcheck="false" autocomplete="off" placeholder="host:localhost">
-      <div class="row" ><button type="submit" id="try-button">Explain</button><span class="muted small" id="try-keys"></span></div>
-    </form>
-    <div id="verdict" class="result" aria-live="polite"></div>
-  </section>
-
-  <!-- Activity -->
-  <section role="tabpanel" id="panel-activity" aria-labelledby="tab-activity" hidden>
-    <div class="head"><h2>Activity</h2><button type="button" class="quiet" id="log-refresh">Refresh</button></div>
-    <p class="lede">What AI Guardian decided recently. The log never holds SQL or commands, only what kind they were.</p>
-    <div id="log"><p class="empty">Loading…</p></div>
-    <div class="section"><h3>Setup check</h3><div id="setup"></div></div>
-  </section>
-</main>
+      <div class="card"><h3>Setup check</h3><p class="sub">Your database connections in Claude Code, and settings that could let an agent skip the questions.</p><div id="setup"></div></div>
+    </section>
+  </main>
+</div>
 
 <script nonce="{{NONCE}}">
 "use strict";
@@ -253,13 +400,27 @@ function h(tag, props, ...children) {
     if (value === null || value === undefined || value === false) continue;
     if (key === "class") el.className = value;
     else if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
-    else if (key === "checked" || key === "disabled") el[key] = Boolean(value);
+    else if (key === "checked" || key === "disabled" || key === "hidden") el[key] = Boolean(value);
     else el.setAttribute(key, value === true ? "" : value);
   }
   for (const child of children.flat()) {
     if (child === null || child === undefined || child === false) continue;
     el.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
+  return el;
+}
+const SVG = "http://www.w3.org/2000/svg";
+const ICONS = {
+  ok: ["M5 12.5l4.5 4.5L19 7.5"],
+  warn: ["M12 8v5", "M12 16.5v.5", "M10.3 4.2L2.8 17.5A2 2 0 004.5 20.5h15a2 2 0 001.7-3L13.7 4.2a2 2 0 00-3.4 0z"],
+  stop: ["M6 6l12 12", "M18 6L6 18"],
+  half: ["M12 3a9 9 0 100 18", "M12 3v18", "M12 3a9 9 0 010 18"],
+  info: ["M12 11v6", "M12 7.5v.5", "M12 3a9 9 0 110 18 9 9 0 010-18z"],
+};
+function icon(name) {
+  const el = document.createElementNS(SVG, "svg");
+  el.setAttribute("viewBox", "0 0 24 24"); el.setAttribute("class", "icon"); el.setAttribute("aria-hidden", "true");
+  for (const d of ICONS[name]) { const p = document.createElementNS(SVG, "path"); p.setAttribute("d", d); el.append(p); }
   return el;
 }
 
@@ -272,10 +433,10 @@ async function api(path, body) {
   }
   let response;
   try { response = await fetch(path, options); }
-  catch (error) { throw new Error("The page lost its connection to AI Guardian. Is 'guardian ui' still running?"); }
+  catch (error) { throw new Error("The page lost its connection to AI Guardian. Is 'guardian ui' still running in your terminal?"); }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 403) throw new Error("This page needs its key. Open the link that 'guardian ui' printed.");
+    if (response.status === 403) throw new Error("This page needs its key. Open the link that 'guardian ui' printed in your terminal.");
     throw new Error(data.error || `AI Guardian answered with an error (${response.status}).`);
   }
   return data;
@@ -288,6 +449,8 @@ async function busy(button, label, work) {
 }
 const fail = (target, error) => target.replaceChildren(h("p", { class: "error", role: "alert" }, error.message));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sentence = (text) => String(text).charAt(0).toUpperCase() + String(text).slice(1);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function ago(epoch) {
   if (!epoch) return "never";
@@ -298,7 +461,7 @@ function ago(epoch) {
   return `${Math.round(days / 30)} months ago`;
 }
 
-/* ---- Tabs ------------------------------------------------------------ */
+/* ---- Sections ---------------------------------------------------------- */
 const TABS = ["check", "installed", "undo", "try", "activity"];
 const loaders = {};
 function show(name) {
@@ -308,25 +471,60 @@ function show(name) {
     $(`tab-${tab}`).tabIndex = on ? 0 : -1;
     $(`panel-${tab}`).hidden = !on;
   }
+  $(`tab-${name}`).scrollIntoView({ block: "nearest", inline: "center" });
   if (loaders[name]) loaders[name]();
   history.replaceState(null, "", `?token=${encodeURIComponent(token)}#${name}`);
 }
 TABS.forEach((tab, i) => {
   $(`tab-${tab}`).addEventListener("click", () => show(tab));
   $(`tab-${tab}`).addEventListener("keydown", (event) => {
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    const step = ["ArrowDown", "ArrowRight"].includes(event.key) ? 1 : ["ArrowUp", "ArrowLeft"].includes(event.key) ? -1 : 0;
     if (!step) return;
+    event.preventDefault();
     const next = TABS[(i + step + TABS.length) % TABS.length];
     show(next); $(`tab-${next}`).focus();
   });
 });
 
-/* ---- Check & install ------------------------------------------------- */
-const VERDICT_WORDS = { "looks-ok": "No problems found", "partly-checked": "Only partly checked", review: "Review before installing", "dont-install": "Don't install" };
-const MARKS = { danger: "✗", warning: "!", info: "·" };
-const SOURCES = { sandbox: "seen in the trial run", static: "in its files", registry: "registry" };
-const GROUP_ORDER = ["reads", "changes", "sends-out", "runs-commands", "destructive", "other", "skill", "command", "agent", "hook", "mcp"];
-const PRESETS = [["read-only", "Read-only", ["reads"]], ["no-delete", "No deleting", ["reads", "changes", "sends-out", "other"]], ["all", "Everything", null]];
+/* ---- Check & install -------------------------------------------------- */
+const VERDICTS = {
+  "looks-ok": { icon: "ok", title: "No problems found",
+    means: "Nothing in the checks below looked wrong.",
+    next: "Choose the tools you need below, then install it." },
+  "partly-checked": { icon: "half", title: "Only partly checked",
+    means: "Nothing bad was found, but an important part couldn't be checked. It's listed under 'Not checked'.",
+    next: "Install it only if you trust who made it. If the test run was skipped or the server needs a key to start, that part stays unchecked." },
+  review: { icon: "warn", title: "Review before installing",
+    means: "Some things are worth a look before you trust it. They're listed under 'Worth a look'.",
+    next: "Read them. If they make sense for this kind of tool, install it with only the tools you need." },
+  "dont-install": { icon: "stop", title: "Don't install",
+    means: "AI Guardian found signs that this could harm you or your computer.",
+    next: "Don't install it. If you're sure it's a mistake, a terminal command (guardian add --force) can still install it." },
+};
+const SEVERITY = [
+  ["danger", "Serious problems", "Reasons not to install it."],
+  ["warning", "Worth a look", "Not always bad, but check they make sense."],
+  ["info", "Good to know", ""],
+];
+const GROUPS = {
+  reads: ["Reads only", "Looks things up. Can't change anything."],
+  changes: ["Changes things", "Creates or edits things."],
+  "sends-out": ["Sends things out", "Sends messages or data to other places."],
+  "runs-commands": ["Runs commands", "Runs programs on your computer."],
+  destructive: ["Can delete", "Removes or destroys data. Leave these off unless you need them."],
+  other: ["Other", "AI Guardian couldn't tell what these do from their description."],
+  skill: ["Skills", "Instructions Claude follows for one kind of task."],
+  command: ["Commands", "Slash commands you can type in Claude Code."],
+  agent: ["Agents", "Helpers Claude can hand work to."],
+  hook: ["Hooks", "Scripts that run automatically on events in Claude Code."],
+  mcp: ["MCP servers", "Servers this plugin starts."],
+};
+const GROUP_ORDER = Object.keys(GROUPS);
+const PRESETS = [["Read-only", ["reads"]], ["No deleting", ["reads", "changes", "sends-out", "other"]], ["Everything", null]];
+
+function setStep(n) {
+  [...$("steps").children].forEach((li, i) => { li.className = i < n ? "done" : i === n ? "now" : ""; });
+}
 
 document.querySelectorAll("[data-example]").forEach((chip) => chip.addEventListener("click", () => {
   $("vet-text").value = chip.dataset.example; $("vet-text").focus();
@@ -334,9 +532,11 @@ document.querySelectorAll("[data-example]").forEach((chip) => chip.addEventListe
 
 async function runCheck() {
   const text = $("vet-text").value.trim();
-  if (!text) { fail($("vet-result"), new Error("Paste something to check first.")); return; }
+  if (!text) { fail($("vet-result"), new Error("Paste something to check first, or pick one of the examples.")); return; }
   $("vet-result").replaceChildren();
   $("vet-progress").replaceChildren();
+  $("vet-live").hidden = false;
+  setStep(1);
   await busy($("vet-button"), "Checking…", async () => {
     try {
       const { job } = await api("/api/vet", { text, sandbox: $("vet-sandbox").checked });
@@ -348,9 +548,11 @@ async function runCheck() {
         await sleep(700);
       }
       if (view.status === "error") throw new Error(view.error);
-      $("vet-progress").replaceChildren();
+      $("vet-live").hidden = true;
       $("vet-result").replaceChildren(...view.reports.map((report) => renderReport(report, job)));
-    } catch (error) { $("vet-progress").replaceChildren(); fail($("vet-result"), error); }
+      setStep(view.reports.some((r) => r.verdict !== "dont-install" && r.installable) ? 2 : 1);
+      $("vet-result").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    } catch (error) { $("vet-live").hidden = true; setStep(0); fail($("vet-result"), error); }
   });
 }
 function renderProgress(steps, running) {
@@ -364,43 +566,45 @@ $("vet-text").addEventListener("keydown", (event) => {
 
 function facts(meta) {
   const out = [];
-  if (meta.publishers && meta.publishers.length) out.push(`published by ${meta.publishers.slice(0, 2).join(", ")}`);
+  if (meta.publishers && meta.publishers.length) out.push(`Published by ${meta.publishers.slice(0, 2).join(", ")}`);
   if (meta.created_days !== undefined && meta.created_days !== null) out.push(`first published ${meta.created_days < 60 ? meta.created_days + " days" : Math.round(meta.created_days / 30) + " months"} ago`);
-  if (meta.weekly_downloads !== undefined) out.push(`${Number(meta.weekly_downloads).toLocaleString()} downloads last week`);
+  if (meta.weekly_downloads !== undefined && meta.weekly_downloads !== null) out.push(`${Number(meta.weekly_downloads).toLocaleString()} downloads last week`);
   if (meta.asks_for && meta.asks_for.length) out.push(`needs ${meta.asks_for.join(", ")}`);
-  return out.join(" · ");
+  return out.join(", ");
 }
 
 function renderReport(report, job) {
+  const v = VERDICTS[report.verdict] || VERDICTS.review;
   const parts = [h("div", { class: `verdict fresh tone-${report.verdict}` },
-    h("p", { class: "outcome" }, VERDICT_WORDS[report.verdict] || report.verdict_label),
+    h("div", { class: "badge-icon" }, icon(v.icon)),
+    h("p", { class: "outcome" }, v.title),
     h("p", { class: "subject" }, report.subject),
-    facts(report.meta) ? h("p", { class: "facts" }, facts(report.meta)) : null)];
-  if (report.findings.length) {
-    parts.push(h("ul", { class: "findings" }, report.findings.map((f) => h("li", { class: `finding ${f.severity}` },
-      h("span", { class: "mark", "aria-label": f.severity }, MARKS[f.severity]),
-      h("h3", null, f.title, f.source === "sandbox" ? h("span", { class: "badge" }, "seen in the trial run") : null),
+    facts(report.meta) ? h("p", { class: "facts" }, facts(report.meta)) : null,
+    h("dl", { class: "meaning" }, h("dt", null, "What this means"), h("dd", null, v.means), h("dt", null, "What to do"), h("dd", null, v.next)))];
+
+  for (const [severity, label, hint] of SEVERITY) {
+    const items = report.findings.filter((f) => f.severity === severity);
+    if (!items.length) continue;
+    parts.push(h("div", { class: `group-head sev-${severity}` }, label, h("span", { class: "pill" }, items.length), hint ? h("span", { class: "muted small" }, hint) : null));
+    parts.push(h("ul", { class: `findings sev-${severity}` }, items.map((f) => h("li", { class: "finding" },
+      h("h4", null, f.title, f.source === "sandbox" ? h("span", { class: "tag" }, "seen in the test run") : null),
       f.detail ? h("p", null, f.detail) : null,
       f.where ? h("p", { class: "where" }, f.where) : null))));
   }
+
   const sandbox = report.sandbox;
-  const coverage = [];
+  const checked = [...report.checked];
   if (sandbox) {
-    coverage.push(`Trial run: it ${sandbox.started ? "started" : "didn't finish starting"} in ${sandbox.seconds}s with no network and decoy secrets, offered ${sandbox.tools} tool${sandbox.tools === 1 ? "" : "s"}, and tried to contact ${sandbox.contacted.length ? sandbox.contacted.join(", ") : "nothing"}.`);
+    checked.unshift(`Test run: it ${sandbox.started ? "started" : "didn't finish starting"} in ${sandbox.seconds}s, offered ${plural(sandbox.tools, "tool")}, and tried to contact ${sandbox.contacted.length ? sandbox.contacted.join(", ") : "nothing"}`);
   }
-  if (report.verdict === "partly-checked") {
-    parts.push(h("p", { class: "facts" }, "Nothing bad was found, but an important part couldn't be checked. Read what wasn't checked below before you decide."));
-  }
-  report.checked.forEach((c) => coverage.push(`Checked: ${c}.`));
-  report.not_checked.forEach((c) => coverage.push(`Not checked: ${c}`));
-  parts.push(h("ul", { class: "coverage" }, coverage.map((c) => h("li", null, c))));
+  parts.push(h("div", { class: "coverage card" },
+    h("div", null, h("h4", null, "Checked"), h("ul", { class: "yes" }, checked.map((c) => h("li", null, c)))),
+    h("div", null, h("h4", null, "Not checked"), report.not_checked.length ? h("ul", { class: "no" }, report.not_checked.map((c) => h("li", null, c))) : h("p", { class: "muted small" }, "Nothing left out."))));
   if (sandbox && sandbox.log_tail && sandbox.log_tail.length) {
-    parts.push(h("details", null, h("summary", null, "What it printed in the sandbox"), h("pre", { class: "log-tail" }, sandbox.log_tail.join("\n"))));
+    parts.push(h("details", { class: "log" }, h("summary", null, "What it printed during the test run"), h("pre", { class: "log-tail" }, sandbox.log_tail.join("\n"))));
   }
   if (report.installable && report.verdict !== "dont-install" && (report.tools.length || ["npm", "pypi", "docker", "remote"].includes(report.kind))) {
     parts.push(renderPicker(report, job));
-  } else if (report.verdict === "dont-install") {
-    parts.push(h("p", { class: "facts" }, "AI Guardian won't install this from the page. If you're sure, use guardian add --force in a terminal."));
   }
   return h("div", { class: "result" }, parts);
 }
@@ -410,70 +614,77 @@ function renderPicker(report, job) {
   const isSkills = ["skill", "plugin", "github"].includes(report.kind);
   const boxes = new Map();
   const button = h("button", { type: "submit", class: "big" });
-  const pick = (groups) => { for (const [tool, box] of boxes) box.checked = !groups || groups.includes(tool.group); update(); };
+  let presetButtons = [];
   const update = () => {
-    const on = [...boxes].filter(([, b]) => b.checked).length;
-    button.textContent = isSkills ? `Install ${on} skill${on === 1 ? "" : "s"}` : tools.length ? `Install with ${on} of ${tools.length} tools` : "Install";
+    const on = [...boxes.values()].filter((b) => b.checked).length;
+    button.textContent = isSkills ? `Install ${plural(on, "skill")}` : tools.length ? `Install with ${on} of ${tools.length} tools` : "Install";
     button.disabled = isSkills && on === 0;
     presetButtons.forEach(([b, groups]) => b.setAttribute("aria-pressed", String([...boxes].every(([t, box]) => box.checked === (!groups || groups.includes(t.group))))));
   };
-  const presetButtons = isSkills ? [] : PRESETS.map(([, label, groups]) => [h("button", { type: "button", onclick: () => pick(groups) }, label), groups]);
+  const pick = (groups) => { for (const [tool, box] of boxes) box.checked = !groups || groups.includes(tool.group); update(); };
+  presetButtons = isSkills || !tools.length ? [] : PRESETS.map(([label, groups]) => [h("button", { type: "button", onclick: () => pick(groups) }, label), groups]);
+
   const grouped = {};
   tools.forEach((tool) => (grouped[tool.group] = grouped[tool.group] || []).push(tool));
-  const groups = Object.keys(grouped).sort((a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b)).map((group) =>
-    h("div", { class: `group g-${group}` },
-      h("h4", null, `${grouped[group][0].group_label} (${grouped[group].length})`),
+  const groups = Object.keys(grouped).sort((a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b)).map((group) => {
+    const [label, about] = GROUPS[group] || [grouped[group][0].group_label, ""];
+    return h("div", { class: `tool-group g-${group}` },
+      h("header", null, h("h4", null, `${label} (${grouped[group].length})`), about ? h("p", null, about) : null),
       grouped[group].map((tool) => {
         const box = h("input", { type: "checkbox", checked: true, onchange: update });
         boxes.set(tool, box);
         return h("label", { class: "tool" }, box, h("span", { class: "name" }, tool.name), h("span", { class: "desc" }, (tool.description || "").replace(/\s+/g, " ").slice(0, 180)));
-      })));
+      }));
+  });
   const name = h("input", { id: `name-${job}-${report.index}`, value: report.suggested_name || "", spellcheck: "false" });
   const scope = h("select", { id: `scope-${job}-${report.index}` },
-    h("option", { value: "user" }, "All my projects"), h("option", { value: "project" }, "This project (shared)"), isSkills ? null : h("option", { value: "local" }, "This project (just me)"));
+    h("option", { value: "user" }, "All my projects"),
+    h("option", { value: "project" }, "This project, shared with my team"),
+    isSkills ? null : h("option", { value: "local" }, "This project, just for me"));
   const status = h("div", { "aria-live": "polite" });
-  const form = h("form", { class: "pick", novalidate: true },
-    h("h3", null, isSkills ? `It brings ${tools.length} item${tools.length === 1 ? "" : "s"}. Keep the skills you want.` : tools.length ? `It has ${tools.length} tools. Keep only the ones you need.` : "Install it"),
-    !isSkills && tools.length ? h("p", { class: "muted small" }, "Switched-off tools are blocked in Claude Code, and you can switch them back on later under What you have.") : null,
-    presetButtons.length ? h("div", { class: "presets", role: "group", "aria-label": "Quick choices" }, presetButtons.map(([b]) => b)) : null,
+  const form = h("form", { class: "pick card", novalidate: true },
+    h("h3", null, isSkills ? `It brings ${plural(tools.length, "item")}. Pick the skills you want.`
+      : tools.length ? `It gives Claude ${plural(tools.length, "tool")}. Keep only the ones you need.` : "Install it"),
+    !isSkills && tools.length ? h("p", { class: "sub" }, "Tools you untick are switched off: Claude can't use them. You can switch them back on any time under What you have.") : null,
+    presetButtons.length ? h("div", { class: "presets", role: "group", "aria-label": "Quick choices" }, h("span", { class: "label" }, "Quick choice:"), presetButtons.map(([b]) => b)) : null,
     groups,
     h("div", { class: "install-bar" },
-      isSkills ? h("div") : h("div", null, h("label", { for: name.id }, "Name in Claude Code"), name),
+      isSkills ? h("div") : h("div", null, h("label", { for: name.id }, "Its name in Claude Code"), name),
       h("div", null, h("label", { for: scope.id }, "Use it in"), scope),
       button),
     status);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const keep = [...boxes].filter(([, b]) => b.checked).map(([t]) => t.name);
+    setStep(3);
     let installed = false;
     await busy(button, "Installing…", async () => {
       try {
         const done = await api("/api/install", { job, index: report.index, keep, name: name.value.trim(), scope: scope.value });
         status.replaceChildren(h("div", { class: "done" }, h("strong", null, "Installed."),
           h("ul", null, done.steps.map((s) => h("li", null, s))),
-          h("p", { class: "small" }, "Restart Claude Code to use it. You can change or remove it under What you have.")));
+          h("p", { class: "small" }, "Restart Claude Code to start using it. You can change or remove it under What you have.")));
         installed = true;
         loadInstalled(true);
-      } catch (error) { fail(status, error); }
+      } catch (error) { setStep(2); fail(status, error); }
     });
-    if (installed) { button.disabled = true; button.textContent = "Installed"; }
+    if (installed) { button.disabled = true; button.textContent = "Installed"; [...$("steps").children].forEach((li) => { li.className = "done"; }); }
   });
   update();
   return form;
 }
 
-/* ---- What you have --------------------------------------------------- */
+/* ---- What you have ---------------------------------------------------- */
 async function loadInstalled(quiet) {
-  const button = $("installed-refresh");
   const work = async () => {
     try {
       const data = await api("/api/installed");
-      $("installed-count").textContent = ` ${data.servers.length + data.skills.length}`;
+      $("installed-count").textContent = String(data.servers.length + data.skills.length || "");
       $("installed").replaceChildren(...renderInstalled(data));
     } catch (error) { fail($("installed"), error); }
   };
   if (quiet) return work();
-  return busy(button, "Loading…", work);
+  return busy($("installed-refresh"), "Loading…", work);
 }
 loaders.installed = () => loadInstalled();
 $("installed-refresh").addEventListener("click", () => loadInstalled());
@@ -481,56 +692,63 @@ $("installed-refresh").addEventListener("click", () => loadInstalled());
 function removeButton(name, kind) {
   const b = h("button", { type: "button", class: "danger" }, "Remove");
   b.addEventListener("click", async () => {
-    if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = `Remove ${name}?`; return; }
+    if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = `Yes, remove ${name}`; return; }
     await busy(b, "Removing…", async () => {
       try { await api("/api/remove", { name, kind }); await loadInstalled(true); }
       catch (error) { b.after(h("p", { class: "error" }, error.message)); }
     });
   });
+  b.addEventListener("blur", () => { if (b.dataset.confirm === "1" && !b.disabled) { b.dataset.confirm = ""; b.textContent = "Remove"; } });
   return b;
 }
 
 function renderInstalled(data) {
   const parts = [];
   const tidy = data.tidy;
+  const unused = tidy.servers.length + tidy.tools.length + tidy.skills.length;
   if (data.tracking_since === null) {
-    parts.push(h("p", { class: "muted small" }, "AI Guardian starts noting which tools Claude uses (names only) once it's installed. After a couple of weeks it can tell you what you don't use."));
-  } else {
-    const unused = tidy.servers.length + tidy.tools.length + tidy.skills.length;
-    if (unused) {
-      parts.push(h("div", { class: "unused" },
-        h("h3", null, `${unused} thing${unused === 1 ? "" : "s"} not used in ${tidy.days} days`),
-        h("p", { class: "muted small" }, tidy.enough_data ? "Removing what you don't use means fewer tools for the AI to choose from and less that can go wrong." :
-          `AI Guardian has only been watching since ${new Date(tidy.tracking_since * 1000).toLocaleDateString()}, so these may just not have come up yet.`),
-        h("ul", { class: "list" },
-          tidy.servers.map((s) => h("li", { class: "item" }, h("div", null, h("div", { class: "name" }, s.name), h("div", { class: "meta" }, `MCP server · last used ${ago(s.last_used)}`)), h("div", { class: "buttons" }, removeButton(s.name)))),
-          tidy.skills.map((s) => h("li", { class: "item" }, h("div", null, h("div", { class: "name" }, s.name), h("div", { class: "meta" }, `Skill · last used ${ago(s.last_used)}`)), h("div", { class: "buttons" }, removeButton(s.name, "skill")))),
-          tidy.tools.length ? h("li", { class: "item" }, h("div", null, h("div", { class: "name" }, `${tidy.tools.length} unused tool${tidy.tools.length === 1 ? "" : "s"}`),
-            h("div", { class: "meta" }, tidy.tools.slice(0, 8).map((t) => `${t.server}: ${t.tool}`).join(", ") + ". Switch them off with Choose tools below."))) : null)));
-    }
+    parts.push(h("div", { class: "card notice" }, icon("info"),
+      h("p", null, "Once AI Guardian is on, it notes which tools Claude actually uses (just their names). After a couple of weeks it can tell you which ones you never use, so you can remove them.")));
+  } else if (unused) {
+    parts.push(h("div", { class: "card unused" },
+      h("h3", null, `${plural(unused, "thing")} you haven't used in ${tidy.days} days`),
+      h("p", { class: "sub" }, tidy.enough_data ? "Removing what you don't use means fewer tools for the AI to pick from, and less that can go wrong."
+        : `AI Guardian has only been keeping track since ${new Date(tidy.tracking_since * 1000).toLocaleDateString()}, so some of these may just not have come up yet.`),
+      h("ul", { class: "list" },
+        tidy.servers.map((s) => h("li", { class: "item" }, h("div", null, h("div", { class: "name" }, s.name), h("div", { class: "meta" }, `MCP server, last used ${ago(s.last_used)}`)), h("div", { class: "buttons" }, removeButton(s.name)))),
+        tidy.skills.map((s) => h("li", { class: "item" }, h("div", null, h("div", { class: "name" }, s.name), h("div", { class: "meta" }, `Skill, last used ${ago(s.last_used)}`)), h("div", { class: "buttons" }, removeButton(s.name, "skill")))),
+        tidy.tools.length ? h("li", { class: "item" }, h("div", null, h("div", { class: "name" }, `${plural(tidy.tools.length, "tool")} never used`),
+          h("div", { class: "meta" }, tidy.tools.slice(0, 8).map((t) => `${t.server}: ${t.tool}`).join(", ") + ". Switch them off with Choose tools below."))) : null)));
   }
-  parts.push(h("div", { class: "section" }, h("h3", null, `MCP servers (${data.servers.length})`),
-    data.servers.length ? h("ul", { class: "list" }, data.servers.map(renderServer)) : h("p", { class: "empty" }, "None yet. Check one on the first tab, then install it.")));
-  parts.push(h("div", { class: "section" }, h("h3", null, `Skills (${data.skills.length})`),
+  parts.push(h("div", { class: "card" }, h("h3", null, `MCP servers (${data.servers.length})`),
+    h("p", { class: "sub" }, "Each one gives Claude a set of tools."),
+    data.servers.length ? h("ul", { class: "list" }, data.servers.map(renderServer)) : h("p", { class: "empty small" }, "None yet. Check one under Check & install, then install it.")));
+  parts.push(h("div", { class: "card" }, h("h3", null, `Skills (${data.skills.length})`),
+    h("p", { class: "sub" }, "Your own skills. Skills that come inside plugins are listed with their plugin."),
     data.skills.length ? h("ul", { class: "list" }, data.skills.map((s) => h("li", { class: "item" },
-      h("div", null, h("div", { class: "name" }, s.name), h("div", { class: "meta" }, [s.description, s.source ? `from ${s.source}` : null, `last used ${ago(s.last_used)}`].filter(Boolean).join(" · "))),
-      h("div", { class: "buttons" }, removeButton(s.name, "skill"))))) : h("p", { class: "empty" }, "No skills of your own.")));
-  parts.push(h("div", { class: "section" }, h("h3", null, `Plugins (${data.plugins.length})`),
+      h("div", null, h("div", { class: "name" }, s.name), s.description ? h("div", { class: "meta" }, s.description) : null,
+        h("div", { class: "meta" }, [s.source ? `From ${s.source}` : null, `last used ${ago(s.last_used)}`].filter(Boolean).join(", "))),
+      h("div", { class: "buttons" }, removeButton(s.name, "skill"))))) : h("p", { class: "empty small" }, "No skills of your own.")));
+  parts.push(h("div", { class: "card" }, h("h3", null, `Plugins (${data.plugins.length})`),
     data.plugins.length ? h("ul", { class: "list" }, data.plugins.map((p) => h("li", { class: "item" },
-      h("div", null, h("div", { class: "name" }, p.id), h("div", { class: "meta" }, p.enabled ? "On" : "Off"))))) : h("p", { class: "empty" }, "No plugins.")));
+      h("div", null, h("div", { class: "name" }, p.id.split("@")[0]), h("div", { class: "meta" }, `${p.enabled ? "On" : "Off"}, from ${p.id.split("@")[1] || "a local folder"}`))))) : h("p", { class: "empty small" }, "No plugins.")));
   return parts;
 }
 
 function renderServer(server) {
-  const meta = [server.scope === "user" ? "all your projects" : server.scope === "project" ? "this project (shared)" : "this project (just you)",
-    `last used ${ago(server.last_used)}`];
-  if (server.tools) meta.push(`${server.tools.filter((t) => t.on).length} of ${server.tools.length} tools on`);
+  const where = server.scope === "user" ? "Used in all your projects" : server.scope === "project" ? "Used in this project, shared with your team" : "Used in this project, just for you";
   const more = h("div", { class: "more" });
   const buttons = [];
+  let meter = null;
   if (server.tools) {
-    const choose = h("button", { type: "button", class: "quiet" }, "Choose tools");
+    const on = server.tools.filter((t) => t.on).length;
+    const fill = h("span", { class: "fill" });
+    fill.style.width = `${Math.round((on / Math.max(1, server.tools.length)) * 100)}%`;
+    meter = h("div", { class: "meter" }, h("span", { class: "bar" }, fill), `${on} of ${server.tools.length} tools on`);
+    const choose = h("button", { type: "button", class: "quiet", "aria-expanded": "false" }, "Choose tools");
     choose.addEventListener("click", () => {
-      if (more.childElementCount) { more.replaceChildren(); return; }
+      if (more.childElementCount) { more.replaceChildren(); choose.setAttribute("aria-expanded", "false"); return; }
+      choose.setAttribute("aria-expanded", "true");
       const boxes = server.tools.map((t) => [t, h("input", { type: "checkbox", checked: t.on })]);
       const save = h("button", { type: "button" }, "Save");
       const note = h("div", { "aria-live": "polite" });
@@ -539,26 +757,32 @@ function renderServer(server) {
           note.replaceChildren(h("p", { class: "small muted" }, "Saved. Restart Claude Code for it to take effect.")); loadInstalled(true); }
         catch (error) { fail(note, error); }
       }));
-      more.replaceChildren(...boxes.map(([t, box]) => h("label", { class: "tool" }, box, h("span", { class: "name" }, t.name), h("span", { class: "desc" }, `last used ${ago(t.last_used)}`))),
+      more.replaceChildren(...boxes.map(([t, box]) => h("label", { class: "tool" }, box, h("span", { class: "name" }, t.name), h("span", { class: "desc" }, `Last used ${ago(t.last_used)}`))),
         h("div", { class: "row" }, save), note);
     });
     buttons.push(choose);
   }
   buttons.push(removeButton(server.name));
   return h("li", { class: "item" },
-    h("div", null, h("div", { class: "name" }, server.name), h("div", { class: "meta" }, meta.join(" · ")), h("div", { class: "meta mono" }, server.runs)),
+    h("div", null, h("div", { class: "name" }, server.name),
+      h("div", { class: "meta" }, `${where}. Last used ${ago(server.last_used)}.`), meter,
+      h("div", { class: "meta mono" }, server.runs)),
     h("div", { class: "buttons" }, buttons), more);
 }
 
-/* ---- Undo ------------------------------------------------------------ */
+/* ---- Undo --------------------------------------------------------------- */
 async function loadUndo() {
   await busy($("undo-refresh"), "Loading…", async () => {
     try {
       const data = await api("/api/undo");
-      $("undo-count").textContent = data.backups.length ? ` ${data.backups.length}` : "";
+      $("undo-count").textContent = data.backups.length ? String(data.backups.length) : "";
       if (!data.available) { $("undo").replaceChildren(h("p", { class: "empty" }, "Undo isn't part of this version yet.")); return; }
-      if (!data.backups.length) { $("undo").replaceChildren(h("p", { class: "empty" }, "No backups. When you approve something destructive, what it would destroy is saved here first.")); return; }
-      $("undo").replaceChildren(h("ul", { class: "list" }, data.backups.map(renderBackup)));
+      if (!data.backups.length) {
+        $("undo").replaceChildren(h("div", { class: "card notice" }, icon("info"),
+          h("p", null, "Nothing saved yet. The next time you approve something like rm -rf, git reset --hard or DROP TABLE on a local database, a copy will appear here first.")));
+        return;
+      }
+      $("undo").replaceChildren(h("div", { class: "card" }, h("ul", { class: "list" }, data.backups.map(renderBackup))));
     } catch (error) { fail($("undo"), error); }
   });
 }
@@ -571,8 +795,7 @@ function size(bytes) {
   while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
   return `${n.toFixed(n < 10 && i ? 1 : 0)} ${units[i]}`;
 }
-
-const sentence = (text) => String(text).charAt(0).toUpperCase() + String(text).slice(1);
+const KINDS = { files: "Files", git: "Git", postgres: "Database tables" };
 
 function renderBackup(backup) {
   const more = h("div", { class: "more" });
@@ -588,63 +811,74 @@ function renderBackup(backup) {
           more.replaceChildren(); }
         catch (error) { fail(more, error); }
       }));
-      more.replaceChildren(h("p", { class: "small" }, "This will:"), h("ul", { class: "effects" }, (plan.steps || []).map((s) => h("li", null, s))), h("div", { class: "row" }, confirm));
+      more.replaceChildren(h("div", { class: "card" }, h("p", { class: "small" }, "Restoring will:"),
+        h("ul", { class: "effects small" }, (plan.steps || []).map((s) => h("li", null, s))),
+        h("p", { class: "small muted" }, "Anything already there is moved aside first, never overwritten."),
+        h("div", { class: "row" }, confirm)));
     } catch (error) { fail(more, error); }
   }));
   return h("li", { class: "item" },
     h("div", null, h("div", { class: "name" }, sentence(backup.summary || backup.id)),
-      h("div", { class: "meta" }, [backup.kind, new Date(backup.created).toLocaleString(), size(backup.size_bytes), backup.status].filter(Boolean).join(" · ")),
+      h("div", { class: "meta" }, [KINDS[backup.kind] || backup.kind, new Date(backup.created).toLocaleString(), size(backup.size_bytes)].filter(Boolean).join(", ")),
       backup.command ? h("div", { class: "meta mono" }, backup.command) : null),
     h("div", { class: "buttons" }, restore), more);
 }
 
-/* ---- Try a command --------------------------------------------------- */
-const OUTCOMES = { allow: "Runs without asking", ask: "Asks you first", deny: "Blocked", none: "No opinion" };
+/* ---- Try a command ------------------------------------------------------ */
+const OUTCOMES = {
+  allow: ["ok", "Runs without asking"],
+  ask: ["warn", "Asks you first"],
+  deny: ["stop", "Blocked"],
+  none: ["info", "Not AI Guardian's call"],
+};
 const CLASSES = {
-  read: "Only reads data.", write: "Changes data.", destructive: "Deletes something, or can't be undone.",
-  unknown: "AI Guardian can't read it, so it can't tell what it does.", unseen: "Runs SQL that AI Guardian can't see in full.",
-  self: "Changes AI Guardian or what Claude Code has installed, so it always asks.",
+  read: "It only reads data.", write: "It changes data.", destructive: "It deletes something, or does something that can't be undone.",
+  unknown: "AI Guardian can't read it, so it can't tell what it does, and asks to be safe.", unseen: "It runs SQL that AI Guardian can't see in full.",
+  self: "It changes AI Guardian or what Claude Code has installed, so it always asks.",
 };
 function renderVerdict(data) {
-  const tone = data.action === "allow" ? "read" : data.action === "none" ? "none" : data.cls;
-  const parts = [h("p", { class: "outcome" }, OUTCOMES[data.action] || data.action)];
+  const tone = data.action === "allow" ? "read" : data.action === "none" ? "none" : data.action === "ask" ? (data.cls === "destructive" ? "destructive" : "ask") : "deny";
+  const [ic, title] = OUTCOMES[data.action] || ["info", data.action];
+  const parts = [h("div", { class: "badge-icon" }, icon(ic)), h("p", { class: "outcome" }, title)];
   if (data.action === "none") {
-    parts.push(h("p", { class: "facts" }, "It isn't something AI Guardian checks, so Claude Code's own permission rules apply."));
+    parts.push(h("p", { class: "facts" }, "It isn't something AI Guardian checks, so Claude Code's own permission settings decide."));
   } else {
     parts.push(h("p", { class: "facts" }, `${CLASSES[data.cls] || ""} ${data.strict && data.action === "deny" ? "Strict mode is on." : ""}`.trim()));
     const effects = (data.effects || []).filter(Boolean);
-    if (effects.length) parts.push(h("ul", { class: "effects" }, effects.map((e) => h("li", null, e.charAt(0).toUpperCase() + e.slice(1)))));
-    if (data.message) parts.push(h("pre", { class: "message" }, data.message));
+    if (effects.length) parts.push(h("ul", { class: "effects" }, effects.map((e) => h("li", null, sentence(e)))));
+    if (data.message) parts.push(h("div", null, h("p", { class: "small muted" }, "The message you'd see:"), h("pre", { class: "message" }, data.message)));
   }
   $("verdict").replaceChildren(h("div", { class: `verdict fresh tone-${tone}` }, parts));
 }
 async function explainNow() {
   const sql = $("sql").value;
-  if (!sql.trim()) { fail($("verdict"), new Error("Type some SQL or a command first.")); return; }
-  await busy($("try-button"), "Explaining…", async () => {
+  if (!sql.trim()) { fail($("verdict"), new Error("Type some SQL first, or pick an example.")); return; }
+  await busy($("try-button"), "Working it out…", async () => {
     try { renderVerdict(await api("/api/explain", { sql, target: $("target").value.trim() || null })); }
     catch (error) { fail($("verdict"), error); }
   });
 }
+document.querySelectorAll("[data-try]").forEach((chip) => chip.addEventListener("click", () => { $("sql").value = chip.dataset.try; explainNow(); }));
 $("try-form").addEventListener("submit", (event) => { event.preventDefault(); explainNow(); });
 $("sql").addEventListener("keydown", (event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); explainNow(); } });
 $("try-keys").textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? "or press ⌘ Return" : "or press Ctrl+Enter";
 let explained = false;
 loaders.try = () => { if (!explained) { explained = true; explainNow(); } };
 
-/* ---- Activity and setup ----------------------------------------------- */
+/* ---- Activity and setup ------------------------------------------------- */
 const DECISIONS = { allow: "Allowed", ask: "Asked", deny: "Blocked" };
+const KIND_WORDS = { read: "read", write: "change", destructive: "delete or destroy", unknown: "unclear", unseen: "unclear", self: "AI Guardian settings" };
 async function loadLog() {
   await busy($("log-refresh"), "Refreshing…", async () => {
     try {
       const records = (await api("/api/log?limit=50")).slice().reverse();
-      if (!records.length) { $("log").replaceChildren(h("p", { class: "empty" }, "Nothing yet. When an agent does something AI Guardian checks, it shows up here.")); return; }
+      if (!records.length) { $("log").replaceChildren(h("p", { class: "empty small" }, "Nothing yet. When your agent does something AI Guardian checks, it shows up here.")); return; }
       $("log").replaceChildren(h("div", { class: "scroll" }, h("table", null,
-        h("thead", null, h("tr", null, ["When", "Decision", "What", "Where", "Tool"].map((t) => h("th", { scope: "col" }, t)))),
+        h("thead", null, h("tr", null, ["When", "Decision", "Kind", "Where", "Tool"].map((t) => h("th", { scope: "col" }, t)))),
         h("tbody", null, records.map((r) => h("tr", null,
           h("td", null, isNaN(new Date(r.ts)) ? String(r.ts || "") : new Date(r.ts).toLocaleString()),
           h("td", null, h("span", { class: `decision ${r.action}` }, DECISIONS[r.action] || r.action || "")),
-          h("td", null, r.cls || ""), h("td", { class: "mono" }, r.target || ""), h("td", { class: "mono" }, r.tool || "")))))));
+          h("td", null, KIND_WORDS[r.cls] || r.cls || ""), h("td", { class: "mono" }, r.target || ""), h("td", { class: "mono" }, r.tool || "")))))));
     } catch (error) { fail($("log"), error); }
   });
 }
@@ -652,9 +886,9 @@ loaders.activity = () => { loadLog(); loadSetup(); };
 $("log-refresh").addEventListener("click", loadLog);
 
 function stateSentence(guardian) {
-  if (!guardian.installed) return ["off", "Not installed in Claude Code yet: checking and installing here still work."];
+  if (!guardian.installed) return ["off", "Not switched on in Claude Code yet. Checking and installing here still work."];
   if (!guardian.runtime_ok) return ["setting-up", "Installed, still setting up. Run /ai-guardian:check in Claude Code."];
-  return ["on", `On${guardian.strict ? " · strict mode" : ""}${guardian.development && guardian.development.length ? ` · development: ${guardian.development.join(", ")}` : ""}`];
+  return ["on", `On and watching${guardian.strict ? ", strict mode" : ""}${guardian.development && guardian.development.length ? `. Development databases: ${guardian.development.join(", ")}` : ""}.`];
 }
 async function loadSetup() {
   try {
@@ -662,19 +896,21 @@ async function loadSetup() {
     const [mood, text] = stateSentence(report.guardian);
     $("state").className = `state ${mood}`; $("state-text").textContent = text;
     $("setup").replaceChildren(report.findings.length
-      ? h("ul", { class: "findings" }, report.findings.map((f) => h("li", { class: `finding ${f.severity === "high" ? "danger" : f.severity === "medium" ? "warning" : "info"}` },
-          h("span", { class: "mark" }, f.severity === "high" ? "✗" : f.severity === "medium" ? "!" : "·"),
-          h("h3", null, f.title, f.server ? h("span", { class: "optional" }, ` on ${f.server}`) : null),
-          h("p", null, f.detail), f.fix ? h("p", null, `Fix: ${f.fix}`) : null)))
-      : h("p", { class: "empty" }, "No problems found."));
+      ? h("ul", { class: "mini-findings" }, report.findings.map((f) => {
+          const sev = f.severity === "high" ? "danger" : f.severity === "medium" ? "warning" : "info";
+          return h("li", { class: `finding sev-${sev}` }, h("h4", null, f.title, f.server ? h("span", { class: "optional" }, ` on ${f.server}`) : null),
+            h("p", null, f.detail), f.fix ? h("p", null, `How to fix: ${f.fix}`) : null);
+        }))
+      : h("p", { class: "empty small" }, "No problems found."));
   } catch (error) { $("state-text").textContent = error.message; }
 }
 
-const start = (location.hash || "").slice(1);
-show(TABS.includes(start) ? start : "check");
+const fromHash = () => { const name = (location.hash || "").slice(1); return TABS.includes(name) ? name : "check"; };
+window.addEventListener("hashchange", () => show(fromHash()));
+show(fromHash());
 loadSetup();
-api("/api/installed").then((d) => { $("installed-count").textContent = ` ${d.servers.length + d.skills.length}`; }).catch(() => {});
-api("/api/undo").then((d) => { $("undo-count").textContent = d.backups.length ? ` ${d.backups.length}` : ""; }).catch(() => {});
+api("/api/installed").then((d) => { $("installed-count").textContent = String(d.servers.length + d.skills.length || ""); }).catch(() => {});
+api("/api/undo").then((d) => { $("undo-count").textContent = d.backups.length ? String(d.backups.length) : ""; }).catch(() => {});
 </script>
 </body>
 </html>
