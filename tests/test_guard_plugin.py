@@ -110,16 +110,20 @@ def test_hooks_json():
 
 
 def test_guard_ignores_non_db_bash(tmp_path):
-    started = time.perf_counter()
-    result = run_guard(
-        payload("Bash", {"command": "ls -la"}),
-        AI_GUARDIAN_RUNTIME=str(tmp_path / "missing"),
-        AI_GUARDIAN_HOME=str(tmp_path / "home"),
-    )
-    elapsed = time.perf_counter() - started
-    assert result.returncode == 0
-    assert result.stdout == b""
-    assert elapsed < 0.2
+    # Best of three: this checks the quick filter is fast, not that the
+    # machine is idle (a single timing failed now and then under load).
+    timings = []
+    for _ in range(3):
+        started = time.perf_counter()
+        result = run_guard(
+            payload("Bash", {"command": "ls -la"}),
+            AI_GUARDIAN_RUNTIME=str(tmp_path / "missing"),
+            AI_GUARDIAN_HOME=str(tmp_path / "home"),
+        )
+        timings.append(time.perf_counter() - started)
+        assert result.returncode == 0
+        assert result.stdout == b""
+    assert min(timings) < 0.2
 
 
 def test_guard_without_runtime(tmp_path):

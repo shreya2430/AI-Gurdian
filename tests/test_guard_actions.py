@@ -117,11 +117,13 @@ def test_configured_tmpdir_stays_quiet(tmp_path, monkeypatch):
     assert classify_action(["rm", "-rf", str(temp / "cache")], str(tmp_path), Config()) is None
 
 
-def test_scratch_delete_does_not_make_read_command_unread():
+def test_scratch_delete_stays_quiet_but_leaves_the_decision_to_claude_code():
+    # Quiet: no ⚠ prompt from AI Guardian. But not harmless: the read beside it
+    # mustn't turn the whole command into an allow (review of the merge).
     call = inspect_command("psql -h localhost -c 'select 1' && rm -rf node_modules", cwd="/work/project")
     assert call is not None
     assert call.cls == "read"
-    assert not call.unread
+    assert call.unread
 
 
 def test_project_delete_is_visible_to_shell_inspector():
@@ -129,3 +131,20 @@ def test_project_delete_is_visible_to_shell_inspector():
     assert call is not None
     assert call.cls == "destructive"
     assert not call.unread
+
+
+# Review of the merge: an allow skips Claude Code's own prompt, so a command that
+# deletes anything must never be allowed just because the rest of it is a read.
+@pytest.mark.parametrize("command", [
+    "psql -h localhost -c 'select 1' && rm -f src/app.py",
+    "psql -h localhost -c 'select 1'; rm notes.txt",
+    "cd app && rm -rf node_modules && psql -h localhost -c 'select 1'",
+    "psql -h localhost -c 'select 1' && rm -rf /tmp/cache",
+])
+def test_a_read_never_carries_a_delete_through(command, tmp_path):
+    from ai_guardian.guard.config import Config
+    from ai_guardian.guard.hook import evaluate
+
+    cfg = Config(development=("host:localhost",))
+    decision, _ = evaluate({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}, cfg, tmp_path)
+    assert decision.action != "allow", command

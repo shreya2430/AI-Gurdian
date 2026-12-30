@@ -133,7 +133,7 @@ _HARMLESS = frozenset(
         "cat", "head", "tail", "wc", "ls", "grep", "egrep", "fgrep", "cut", "tr", "nl", "column",
         "jq", "diff", "cmp", "stat", "du", "shasum", "sha256sum", "md5", "md5sum", "realpath",
         "basename", "dirname", "echo", "printf", "true", "false", ":", "pwd", "cd", "sleep",
-        "read", "test", "[", "[[", "for", "case", "esac", "fi", "done", "}", "function", "rm",
+        "read", "test", "[", "[[", "for", "case", "esac", "fi", "done", "}", "function",
         "export", "unset", "declare", "typeset", "local", "readonly", "set",
     }
 )
@@ -510,13 +510,9 @@ def _classify_segment(segment: _Segment, ctx: _Context) -> tuple[list[ShellPart]
             result = ShellPart("self", UNKNOWN_TARGET, ("changes files in AI Guardian's folder",))
     if result is not None:
         parts.append(result)
-    unread = writes_file or (
-        result is None
-        and (
-            program not in _HARMLESS
-            or (program == "rm" and CLAUDE_SETTINGS.search(" ".join(args)) is not None)
-        )
-    )
+    # A delete AI Guardian keeps quiet about (one file, a scratch folder) still
+    # isn't harmless: it leaves the decision to Claude Code, never to an allow.
+    unread = writes_file or (result is None and program not in _HARMLESS)
     return parts, unread
 
 
