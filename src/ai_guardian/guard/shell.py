@@ -811,16 +811,20 @@ def _ssh_command(rest: list[str]) -> tuple[str | None, str]:
 
 
 # Settings subcommands that only show the settings: no approval needed.
-_GUARDIAN_READ_ONLY = (["dev"], ["dev", "list"], ["strict"], ["strict", "status"])
+_GUARDIAN_READ_ONLY = (["dev"], ["dev", "list"], ["strict"], ["strict", "status"], ["tools"])
+# Commands that change what Claude Code has installed or how AI Guardian behaves.
+_GUARDIAN_CHANGES = {"dev": "AI Guardian's settings", "strict": "AI Guardian's settings", "config": "AI Guardian's settings",
+                     "add": "what Claude Code has installed", "remove": "what Claude Code has installed",
+                     "tidy": "what Claude Code has installed", "tools": "which tools Claude Code can use"}
 
 
 def _guardian(args: list[str]) -> ShellPart | None:
     commands = [word for word in args if not word.startswith("-")]
     if [word.lower() for word in commands] in _GUARDIAN_READ_ONLY:
         return None
-    if commands and commands[0].lower() in ("dev", "strict", "config"):
+    if commands and commands[0].lower() in _GUARDIAN_CHANGES:
         shown = " ".join(["guardian", *args])[:120]
-        return ShellPart("self", UNKNOWN_TARGET, (f"changes AI Guardian's settings ({shown})",))
+        return ShellPart("self", UNKNOWN_TARGET, (f"changes {_GUARDIAN_CHANGES[commands[0].lower()]} ({shown})",))
     return None
 
 
