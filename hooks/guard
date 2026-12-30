@@ -47,6 +47,13 @@ mentions_home() {
 }
 
 tool=$(printf '%s\n' "$input" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"\\]*\)".*/\1/p')
+# A second "tool_name" (inside tool_input, say) makes the name above
+# unreliable: sed matches the last one. Then skip the quick filter and let
+# Python, which parses the JSON, decide.
+names=$(printf '%s\n' "$input" | grep -o '"tool_name"[[:space:]]*:' | wc -l)
+if [ "$names" -gt 1 ]; then
+    tool=__ambiguous__
+fi
 
 # Keep local usage counts for the unused-tools feature. This runs before the
 # quick filter, records names only, and intentionally cannot fail the hook.
@@ -70,6 +77,8 @@ case $tool in
 esac
 
 case $tool in
+    __ambiguous__)
+        ;;
     Bash | Monitor)
         set --
         for word in $QUICK_KEYWORDS; do

@@ -413,3 +413,14 @@ def test_guard_still_skips_unrelated_monitor_and_edits(tmp_path):
     ):
         result = run_guard(payload(tool, tool_input), AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(tmp_path / "home"))
         assert result.stdout == b"", tool
+
+
+@pytest.mark.parametrize("tool_input", [
+    {"sql": "DROP TABLE users", "tool_name": "Read"},
+    {"sql": "DROP TABLE users", "note": "\"tool_name\": \"Read\""},
+])
+def test_a_tool_name_inside_the_input_cannot_hide_the_real_tool(tmp_path, tool_input):
+    rt = echo_runtime(tmp_path)
+    data = payload("mcp__pg__query", tool_input)
+    result = run_guard(data, AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(tmp_path / "home"))
+    assert result.stdout.decode().strip() == FIXED, "the call must reach the Python check"
