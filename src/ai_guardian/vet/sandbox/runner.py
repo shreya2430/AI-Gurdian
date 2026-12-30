@@ -141,12 +141,21 @@ uv venv -q /work/venv >/dev/null 2>&1
 # Wheels only: building a source package runs its setup code, and here the network is on and nothing is
 # watched. Nothing of the package runs in this step, so its metadata is read by the image's own Python
 # (-I -S: no site, so a .pth file in the package can't run either).
-if ! uv pip install -q --python /work/venv/bin/python --no-build "$SPEC" >/tmp/fetch.log 2>&1; then
-  if grep -qiE "no-build|build|source distribution|sdist" /tmp/fetch.log; then
-    echo "@@FETCH@@{\"needs_build\": true}"
-    exit 0
+install() { uv pip install -q --python /work/venv/bin/python --no-build "$SPEC" >/tmp/fetch.log 2>&1; }
+if ! install; then
+  if grep -qiE "Python *>=|requires-python|python version" /tmp/fetch.log; then
+    # It needs a newer Python than the image has: use one of uv's (downloaded now, while the network is on).
+    rm -rf /work/venv
+    uv venv -q --managed-python --python 3.13 /work/venv >/dev/null 2>&1
+    install && ok=1
   fi
-  cat /tmp/fetch.log; exit 3
+  if [ -z "$ok" ]; then
+    if grep -qiE "no-build|build|source distribution|sdist" /tmp/fetch.log; then
+      echo "@@FETCH@@{\"needs_build\": true}"
+      exit 0
+    fi
+    cat /tmp/fetch.log; exit 3
+  fi
 fi
 /usr/bin/python3 -I -S - <<'PY'
 import glob, json, os, importlib.metadata as md
