@@ -276,3 +276,15 @@ def test_a_database_backup_never_keeps_the_password(tmp_path, monkeypatch):
     backup = list_backups(home)[0]
     preview = restore(home, backup["id"], dry_run=True)
     assert "s3cretpass" not in " ".join(preview["steps"])
+
+
+def test_a_saved_backup_does_not_say_it_cannot_be_undone(tmp_path, monkeypatch):
+    from ai_guardian.guard.hook import handle
+    monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    target = tmp_path / "tree"
+    target.mkdir()
+    (target / "file.txt").write_text("keep")
+    home = tmp_path / "home"
+    result = handle({"tool_name": "Bash", "tool_input": {"command": f"rm -rf {target}"}, "cwd": str(tmp_path)},
+                    load_config(home), home)
+    assert "guardian undo" in result.reason and "can't be undone" not in result.reason, result.reason

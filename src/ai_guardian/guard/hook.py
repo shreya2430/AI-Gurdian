@@ -174,7 +174,7 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
                     "reset-hard", "checkout-paths", "restore", "branch-delete", "stash-drop", "push-force"
                 }:
                     if backup:
-                        decision = Decision(decision.action, decision.reason + f"\nBackup saved: undo with `guardian undo {backup['id']}`.", decision.cls)
+                        decision = _with_backup(decision, backup["id"])
         facts.update(source="shell", target=part.target.key(), effects=effects)
         if part.sql_result is not None:
             facts.update(fingerprint=part.sql_result.fingerprint, kinds=list(part.sql_result.kinds))
@@ -236,6 +236,11 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
         return decision, facts
 
     return NO_OPINION, facts
+
+
+def _with_backup(decision: Decision, backup_id: str) -> Decision:
+    reason = decision.reason.replace(" This can't be undone.", "").replace("This can't be undone.", "")
+    return Decision(decision.action, reason + f"\nBackup saved: undo with `guardian undo {backup_id}`.", decision.cls)
 
 
 def _git_clean_paths(repo: str, command: str) -> list[str]:
@@ -349,7 +354,7 @@ def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home:
         (home / "backups" / entry["id"] / "manifest.json").write_text(json.dumps(entry, indent=2) + "\n")
         os.chmod(home / "backups" / entry["id"] / "manifest.json", 0o600)
         prune(home, keep_days=cfg.undo_keep_days, max_total_mb=cfg.undo_max_total_mb)
-        return Decision(decision.action, decision.reason + f"\nBackup saved: undo with `guardian undo {entry['id']}`.", decision.cls)
+        return _with_backup(decision, entry["id"])
     except subprocess.TimeoutExpired:
         try:
             shutil.rmtree(home / "backups" / entry["id"], ignore_errors=True)
