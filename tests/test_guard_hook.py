@@ -356,3 +356,9 @@ def test_skill_usage_is_recorded(tmp_path, monkeypatch):
                    text=True, capture_output=True, env={**os.environ, "AI_GUARDIAN_HOME": str(tmp_path)})
     usage = read_usage(tmp_path)
     assert usage["skills"] == {"my-skill": usage["since"]}
+
+
+def test_undo_postgres_table_extraction_handles_truncate_and_if_exists():
+    from ai_guardian.guard.hook import _affected_tables
+    assert _affected_tables("TRUNCATE users") == ["users"]
+    assert _affected_tables("DROP TABLE IF EXISTS public.users; DELETE FROM audit") == ["public.users", "audit"]

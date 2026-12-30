@@ -270,6 +270,24 @@ def _force_push_restore(repo: str, words: list[str]) -> tuple[str, str, str]:
     return remote, branch, head
 
 
+def _affected_tables(sql: str) -> list[str]:
+    """Extract table names from common destructive statements conservatively."""
+    identifier = r'(?:"[^"]+"|[A-Za-z_][\w$]*)(?:\.(?:"[^"]+"|[A-Za-z_][\w$]*))?'
+    tables: list[str] = []
+    for statement in sql.split(";"):
+        drop = re.search(r"(?is)\bDROP\s+TABLE\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(.+)", statement)
+        truncate = re.search(r"(?is)\bTRUNCATE\s+(?:TABLE\s+)?(.+)", statement)
+        if drop or truncate:
+            tail = (drop or truncate).group(1)
+            tail = re.split(r"(?i)\s+(?:CASCADE|RESTRICT|RESTART|CONTINUE)\b", tail, maxsplit=1)[0]
+            tables.extend(re.findall(identifier, tail))
+            continue
+        match = re.search(r"(?is)\b(?:DELETE\s+FROM|UPDATE|INSERT\s+INTO)\s+(" + identifier + r")", statement)
+        if match:
+            tables.append(match.group(1))
+    return list(dict.fromkeys(tables))
+
+
 def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home: Path, cfg: Config) -> Decision:
     """Dump affected tables using only connection details written in the command."""
     from ai_guardian.undo.store import create_backup, prune
@@ -293,7 +311,7 @@ def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home:
             index += 1
         if not url and not ({"-h", "-d"} <= explicit or {"-h", "-U", "-d"} <= explicit):
             raise ValueError("connection not explicit")
-        tables = list(dict.fromkeys(re.findall(r"(?i)\b(?:table|from|into|update)\s+([\w.\"]+)", sql)))
+        tables = _affected_tables(sql)
         if not tables or re.search(r"(?i)\b(?:database|schema)\b", sql):
             raise ValueError("affected tables aren't safely identifiable")
         env = os.environ.copy()
