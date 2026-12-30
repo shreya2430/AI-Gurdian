@@ -96,7 +96,7 @@ def test_destructive_action_flows_through_decide_with_warning_and_effects():
     result = decide(part.cls, part.target, Config(), effects=part.effects, sql=None, source="shell", command="terraform destroy")
     assert result.action == "ask"
     assert "⚠" in result.reason
-    assert "can't be undone" in result.reason
+    assert result.reason.count("can't be undone") == 1
 
 
 def test_strict_mode_blocks_unmarked_destructive_action():

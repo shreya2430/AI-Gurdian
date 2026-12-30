@@ -121,12 +121,16 @@ def _summary(effects: Sequence[str]) -> str:
 
 def _effect_lines(effects: Sequence[str]) -> list[str]:
     unique = list(dict.fromkeys(effect for effect in effects if effect))
-    shown = [effect[:1].upper() + effect[1:] + "." for effect in unique[:MAX_EFFECT_LINES]]
+    shown = []
+    for effect in unique[:MAX_EFFECT_LINES]:
+        text = effect.rstrip(".")
+        shown.append(text[:1].upper() + text[1:] + ".")
     if len(unique) > MAX_EFFECT_LINES:
         shown.append(f"And {len(unique) - MAX_EFFECT_LINES} more.")
     if not shown:
         shown = ["It can delete data."]
-    shown[-1] += " This can't be undone."
+    if not any("This can't be undone." in line for line in shown):
+        shown[-1] += " This can't be undone."
     return shown
 
 
