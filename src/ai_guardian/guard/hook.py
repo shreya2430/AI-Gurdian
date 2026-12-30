@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
+from urllib.parse import urlsplit, urlunsplit
 from pathlib import Path
 from typing import Any, Mapping, Sequence, TextIO
 
@@ -299,27 +300,43 @@ def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home:
 
     try:
         words = shlex.split(command)
-        if "psql" not in [Path(word).name for word in words]:
-            raise ValueError("not a psql command")
-        url = next((word for word in words if word.startswith(("postgres://", "postgresql://"))), None)
+        if [Path(word).name for word in words].count("psql") != 1:
+            raise ValueError("not exactly one psql command")
+        urls = [word for word in words if word.startswith(("postgres://", "postgresql://"))]
         options: list[str] = []
-        explicit: set[str] = set()
+        explicit: dict[str, str] = {}
         index = 0
         while index < len(words):
             word = words[index]
-            if word in {"-h", "--host", "-p", "--port", "-U", "--username", "-d", "--dbname"} and index + 1 < len(words):
-                flag = {"-h": "-h", "--host": "-h", "-p": "-p", "--port": "-p", "-U": "-U", "--username": "-U", "-d": "-d", "--dbname": "-d"}[word]
+            if word in _PSQL_FLAGS and index + 1 < len(words):
+                flag = _PSQL_FLAGS[word]
+                if flag in explicit:
+                    raise ValueError("connection given twice")
+                explicit[flag] = words[index + 1]
                 options.extend((flag, words[index + 1]))
-                explicit.add(flag)
                 index += 2
                 continue
             index += 1
-        if not url and not ({"-h", "-d"} <= explicit or {"-h", "-U", "-d"} <= explicit):
-            raise ValueError("connection not explicit")
+        if len(urls) > 1 or (urls and explicit):
+            raise ValueError("connection given twice")
+        url = urls[0] if urls else None
+        if url:
+            parts = urlsplit(url)
+            if parts.query or not _local_host(parts.hostname or ""):
+                raise ValueError("not a local database")
+            # Saved without its password: restoring uses PGPASSWORD or ~/.pgpass.
+            netloc = (parts.username or "") + ("@" if parts.username else "") + (parts.hostname or "")
+            netloc += f":{parts.port}" if parts.port else ""
+            safe_url = urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+        else:
+            if "-d" not in explicit or not _local_host(explicit.get("-h", "localhost")):
+                raise ValueError("not a local database")
+            safe_url = None
         tables = _affected_tables(sql)
         if not tables or re.search(r"(?i)\b(?:database|schema)\b", sql):
             raise ValueError("affected tables aren't safely identifiable")
-        env = os.environ.copy()
+        # Only the password the command itself sets: never service files or other PG* settings.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
         for word in words:
             if word.startswith("PGPASSWORD="):
                 env["PGPASSWORD"] = word.split("=", 1)[1]
@@ -341,9 +358,9 @@ def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home:
                            timeout=cfg.undo_timeout_seconds, check=True)
         os.chmod(destination, 0o600)
         entry["size_bytes"] = destination.stat().st_size
-        restore_args = ["pg_restore", "--clean", "--if-exists", "-w"]
-        if url:  # without its password: restoring uses PGPASSWORD or ~/.pgpass, so no secret is kept on disk
-            restore_args.extend(("-d", re.sub(r"(://[^:/\s@]+):[^@/\s]*@", r"\1@", url)))
+        restore_args = ["pg_restore", "--clean", "--if-exists", "--single-transaction", "-w"]
+        if url:
+            restore_args.extend(("-d", safe_url))
         else:
             restore_args.extend(options)
         restore_args.append(str(destination))
@@ -353,8 +370,8 @@ def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home:
             return Decision(decision.action, decision.reason + "\nNo backup: it exceeds the configured size limit.", decision.cls)
         (home / "backups" / entry["id"] / "manifest.json").write_text(json.dumps(entry, indent=2) + "\n")
         os.chmod(home / "backups" / entry["id"] / "manifest.json", 0o600)
-        prune(home, keep_days=cfg.undo_keep_days, max_total_mb=cfg.undo_max_total_mb)
-        return _with_backup(decision, entry["id"])
+        return Decision(decision.action, decision.reason + f"\nBackup of table(s) {', '.join(tables)} saved: "
+                        f"`guardian undo {entry['id']}` brings them back as they are now.", decision.cls)
     except subprocess.TimeoutExpired:
         try:
             shutil.rmtree(home / "backups" / entry["id"], ignore_errors=True)
@@ -366,7 +383,16 @@ def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home:
             shutil.rmtree(home / "backups" / entry["id"], ignore_errors=True)
         except (UnboundLocalError, OSError):
             pass
-        return Decision(decision.action, decision.reason + "\nNo backup: AI Guardian can't reach this database to back it up.", decision.cls)
+        return Decision(decision.action, decision.reason + "\nNo backup: AI Guardian only backs up a local database "
+                        "named in the command, before you approve.", decision.cls)
+
+
+_PSQL_FLAGS = {"-h": "-h", "--host": "-h", "-p": "-p", "--port": "-p", "-U": "-U", "--username": "-U",
+               "-d": "-d", "--dbname": "-d"}
+
+
+def _local_host(host: str) -> bool:
+    return host in ("localhost", "127.0.0.1", "::1", "") or host.startswith("/")
 
 
 def _decide_shell(call: ShellCall, cfg: Config, command: str) -> tuple[Decision, ShellPart, list[str]]:

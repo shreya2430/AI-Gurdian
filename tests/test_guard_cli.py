@@ -266,7 +266,7 @@ def test_a_database_backup_never_keeps_the_password(tmp_path, monkeypatch):
     (bin_dir / "pg_dump").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
     home = tmp_path / "home"
-    command = "PGPASSWORD=hunter2secret psql postgresql://app:s3cretpass@db.example.com/shop -c 'DROP TABLE orders'"
+    command = "PGPASSWORD=hunter2secret psql postgresql://app:s3cretpass@localhost/shop -c 'DROP TABLE orders'"
     result = handle({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}, load_config(home), home)
     assert result.action == "ask" and "guardian undo" in result.reason, result.reason
     for path in (home / "backups").rglob("*"):
@@ -288,3 +288,44 @@ def test_a_saved_backup_does_not_say_it_cannot_be_undone(tmp_path, monkeypatch):
     result = handle({"tool_name": "Bash", "tool_input": {"command": f"rm -rf {target}"}, "cwd": str(tmp_path)},
                     load_config(home), home)
     assert "guardian undo" in result.reason and "can't be undone" not in result.reason, result.reason
+
+
+
+def _fake_pg_dump(tmp_path, monkeypatch):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    (bin_dir / "pg_dump").write_text("#!/bin/sh\necho \"$@\" > \"$(dirname \"$0\")/args\"\nprintf 'PGDMP'\n")
+    (bin_dir / "pg_dump").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    return bin_dir / "args"
+
+
+@pytest.mark.parametrize("command", [
+    "psql -h db.example.com -d shop -c 'DROP TABLE orders'",
+    "psql postgresql://app@db.example.com/shop -c 'DROP TABLE orders'",
+    "psql -h localhost -d dev -c 'DELETE FROM a' && psql -h localhost -d prod -c 'DROP TABLE b'",
+    "psql 'postgresql://app@localhost/shop?password=s3cret' -c 'DROP TABLE orders'",
+    "psql 'postgresql://app@localhost/shop?host=db.example.com' -c 'DROP TABLE orders'",
+])
+def test_no_database_backup_that_would_reach_somewhere_unexpected(tmp_path, monkeypatch, command):
+    from ai_guardian.guard.hook import handle
+    args = _fake_pg_dump(tmp_path, monkeypatch)
+    home = tmp_path / "home"
+    result = handle({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}, load_config(home), home)
+    assert result.action == "ask"
+    assert not args.exists(), "pg_dump must not run"
+    assert "No backup" in result.reason
+
+
+def test_a_local_database_backup_restores_in_one_transaction_and_keeps_the_warning(tmp_path, monkeypatch):
+    from ai_guardian.guard.hook import handle
+    from ai_guardian.undo.store import list_backups
+    args = _fake_pg_dump(tmp_path, monkeypatch)
+    home = tmp_path / "home"
+    command = "psql postgresql://:s3cret@localhost/shop -c 'DROP TABLE orders'"
+    result = handle({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}, load_config(home), home)
+    assert args.exists() and "guardian undo" in result.reason
+    assert "can't be undone" in result.reason or "only" in result.reason.lower()
+    backup = list_backups(home)[0]
+    assert "--single-transaction" in backup["restore_args"]
+    assert "s3cret" not in json.dumps(backup)

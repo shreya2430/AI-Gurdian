@@ -57,7 +57,7 @@ class CheckReport:
 _SECRET_WORD = r"(?:password|passwd|pwd|token|api[_-]?key|access[_-]?key|secret)"
 _REDACTIONS = (
     (re.compile(r"(?i)(" + _SECRET_WORD + r")(\s*[=:]\s*|%3[dD])([^\s&;,'\"}]+)"), r"\1\2[REDACTED]"),
-    (re.compile(r"(://[^:/\s@]+:)([^@/\s]+)(@)"), r"\1[REDACTED]\3"),
+    (re.compile(r"(://[^:/\s@]*:)([^@/\s]+)(@)"), r"\1[REDACTED]\3"),
     (re.compile(r"(?i)\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}"), r"\1[REDACTED]"),
     (re.compile(r"\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]{12,})\b"), "[REDACTED]"),
 )
