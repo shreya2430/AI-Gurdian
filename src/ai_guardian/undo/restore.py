@@ -64,6 +64,11 @@ def restore(home: Path, id: str, dry_run: bool) -> dict:
             elif op in {"checkout-paths", "restore"}:
                 paths = entry.get("paths", []) or ["."]
                 subprocess.run(["git", "-C", repo, "checkout", entry["head"], "--", *paths], check=True)
+            elif op == "branch-delete":
+                subprocess.run(["git", "-C", repo, "branch", entry["branch"], entry["head"]], check=True)
+            elif op == "stash-drop":
+                for sha in entry.get("stash_shas", []):
+                    subprocess.run(["git", "-C", repo, "stash", "store", "-m", f"AI Guardian undo {id}", sha], check=True)
             if entry.get("stash"):
                 subprocess.run(["git", "-C", repo, "stash", "apply", entry["stash"]], check=True)
     elif entry["kind"] == "postgres":

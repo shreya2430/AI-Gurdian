@@ -195,6 +195,32 @@ def test_destructive_shell_asks_and_names_backup(tmp_path, monkeypatch):
     assert list_backups(home)
 
 
+def test_deleted_git_branch_can_be_recreated(tmp_path, monkeypatch):
+    import subprocess
+    from ai_guardian.guard.hook import handle
+    from ai_guardian.undo.store import list_backups
+    from ai_guardian.undo.restore import restore
+    monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.com"], check=True)
+    (repo / "file").write_text("saved")
+    subprocess.run(["git", "-C", str(repo), "add", "file"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-m", "initial"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "branch", "old"], check=True)
+    home = tmp_path / "home"
+    result = handle({"tool_name": "Bash", "tool_input": {"command": "git branch -D old"}, "cwd": str(repo)},
+                    load_config(home), home)
+    assert result.action == "ask" and "guardian undo" in result.reason
+    entry = list_backups(home)[0]
+    subprocess.run(["git", "-C", str(repo), "branch", "-D", "old"], check=True, capture_output=True)
+    restore(home, entry["id"], dry_run=False)
+    assert subprocess.run(["git", "-C", str(repo), "branch", "--list", "old"], check=True,
+                          capture_output=True, text=True).stdout.strip() == "old"
+
+
 def test_explain_unreadable_text_mentions_shell_commands(home, capsys):
     _, out, _ = run(capsys, "explain", "ls -la")
     assert "unknown" in out

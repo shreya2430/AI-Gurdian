@@ -288,7 +288,8 @@ def _undo(args: argparse.Namespace, home: Path) -> int:
             print(f"{row['id']}  {row.get('created', '')}  {row.get('summary', '')}  {size}  {row.get('status', 'saved')}")
         return 0
     if parts == ["clean"]:
-        prune(home)
+        cfg = load_config(home)
+        prune(home, keep_days=cfg.undo_keep_days, max_total_mb=cfg.undo_max_total_mb)
         print("Removed old and over-budget undo backups.")
         return 0
     if len(parts) == 2 and parts[0] == "show":

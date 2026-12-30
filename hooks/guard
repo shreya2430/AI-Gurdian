@@ -84,6 +84,7 @@ case $tool in
             exit 0
         ;;
     Skill)
+        exit 0
         ;;
     Edit | Write | MultiEdit)
         # AI Guardian's folder, or Claude Code's settings files (where a
