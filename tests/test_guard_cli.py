@@ -157,6 +157,44 @@ def test_v01_commands_still_exist(home, capsys):
         main(["scan", "--help"])
 
 
+def test_undo_list_and_show_cli(home, capsys):
+    from ai_guardian.undo.store import create_backup
+    entry = create_backup(home, kind="files", summary="sample file", command="rm -rf sample", cwd=str(home), data={"paths": []})
+    assert main(["undo", "list"]) == 0
+    assert entry["id"] in capsys.readouterr().out
+    assert main(["undo", "show", entry["id"]]) == 0
+    assert entry["id"] in capsys.readouterr().out
+
+
+def test_undo_restores_file_backup(tmp_path, monkeypatch, capsys):
+    from ai_guardian.undo.store import create_backup
+    from ai_guardian.undo.restore import restore
+    original = tmp_path / "important.txt"
+    original.write_text("saved")
+    entry = create_backup(tmp_path / "home", kind="files", summary="important file", command="rm important.txt",
+                          cwd=str(tmp_path), data={"paths": [str(original)]})
+    original.unlink()
+    preview = restore(tmp_path / "home", entry["id"], dry_run=True)
+    assert preview["steps"] and not original.exists()
+    restore(tmp_path / "home", entry["id"], dry_run=False)
+    assert original.read_text() == "saved"
+
+
+def test_destructive_shell_asks_and_names_backup(tmp_path, monkeypatch):
+    from ai_guardian.guard.hook import handle
+    from ai_guardian.undo.store import list_backups
+    monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    target = tmp_path / "tree"
+    target.mkdir()
+    (target / "file.txt").write_text("keep")
+    home = tmp_path / "home"
+    result = handle({"tool_name": "Bash", "tool_input": {"command": f"rm -rf {target}"}, "cwd": str(tmp_path)},
+                    load_config(home), home)
+    assert result.action == "ask"
+    assert "guardian undo" in result.reason
+    assert list_backups(home)
+
+
 def test_explain_unreadable_text_mentions_shell_commands(home, capsys):
     _, out, _ = run(capsys, "explain", "ls -la")
     assert "unknown" in out

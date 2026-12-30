@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add local undo backups for supported destructive file and Git operations, with `guardian undo` list, show, restore and cleanup commands and configurable retention limits.
+- Record MCP tool and skill names locally in `usage.jsonl` to support identifying unused tools; arguments are not recorded.
 - Ask before destructive non-database shell actions, including risky file removals, destructive Git operations, infrastructure teardown and cloud resource deletion. Scratch paths can be marked quiet with `path:` development patterns.
 
 ## 0.2.0: the Postgres guard (not yet released)

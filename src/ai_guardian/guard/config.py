@@ -27,7 +27,7 @@ from .targets import KINDS, Target
 
 CONFIG_NAME = "config.toml"
 HEADER = '# AI Guardian settings. Change with "guardian dev" and "guardian strict", or edit by hand.'
-_KNOWN_KEYS = {"version", "strict", "development", "sql_tools"}
+_KNOWN_KEYS = {"version", "strict", "development", "sql_tools", "undo"}
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,11 @@ class Config:
     development: tuple[str, ...] = ()
     sql_tools: tuple[SqlToolRule, ...] = ()
     error: str | None = None
+    undo_enabled: bool = True
+    undo_max_backup_mb: int = 1024
+    undo_keep_days: int = 7
+    undo_max_total_mb: int = 5120
+    undo_timeout_seconds: int = 8
 
 
 def guardian_home() -> Path:
@@ -85,11 +90,31 @@ def load_config(home: Path | None = None) -> Config:
         else:
             problems.append("each [[sql_tools]] needs text values for tool and argument")
 
+    undo = data.get("undo", {})
+    undo_enabled, undo_max_backup_mb, undo_keep_days, undo_max_total_mb, undo_timeout_seconds = True, 1024, 7, 5120, 8
+    if not isinstance(undo, dict):
+        problems.append("undo must be a table")
+    else:
+        for key, default in (("enabled", True), ("max_backup_mb", 1024), ("keep_days", 7), ("max_total_mb", 5120), ("timeout_seconds", 8)):
+            value = undo.get(key, default)
+            if key == "enabled" and isinstance(value, bool):
+                undo_enabled = value
+            elif key != "enabled" and isinstance(value, int) and value >= 0:
+                if key == "max_backup_mb": undo_max_backup_mb = value
+                elif key == "keep_days": undo_keep_days = value
+                elif key == "max_total_mb": undo_max_total_mb = value
+                else: undo_timeout_seconds = min(value, 8)
+            else:
+                problems.append(f"undo.{key} has an invalid value")
+
     if problems:
         # Keep the SQL tools that are well formed: checking more calls is the
         # safe direction. Strict mode and development marks are dropped.
         return Config(sql_tools=tuple(rules), error=f"{path} has a problem: {'; '.join(problems)}")
-    return Config(strict=strict, development=tuple(development), sql_tools=tuple(rules))
+    return Config(strict=strict, development=tuple(development), sql_tools=tuple(rules),
+                  undo_enabled=undo_enabled, undo_max_backup_mb=undo_max_backup_mb,
+                  undo_keep_days=undo_keep_days, undo_max_total_mb=undo_max_total_mb,
+                  undo_timeout_seconds=undo_timeout_seconds)
 
 
 def save_config(cfg: Config, home: Path | None = None) -> Path:
@@ -105,6 +130,9 @@ def save_config(cfg: Config, home: Path | None = None) -> Path:
         lines.append("]")
     else:
         lines.append("development = []")
+    lines.extend(["", "[undo]", f"enabled = {'true' if cfg.undo_enabled else 'false'}",
+                  f"max_backup_mb = {cfg.undo_max_backup_mb}", f"keep_days = {cfg.undo_keep_days}",
+                  f"max_total_mb = {cfg.undo_max_total_mb}", f"timeout_seconds = {cfg.undo_timeout_seconds}"])
     for rule in cfg.sql_tools:
         lines += ["", "[[sql_tools]]", f"tool = {_toml_string(rule.tool)}",
                   f"argument = {_toml_string(rule.argument)}"]

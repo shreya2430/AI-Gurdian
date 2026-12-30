@@ -811,14 +811,15 @@ def _ssh_command(rest: list[str]) -> tuple[str | None, str]:
 
 
 # Settings subcommands that only show the settings: no approval needed.
-_GUARDIAN_READ_ONLY = (["dev"], ["dev", "list"], ["strict"], ["strict", "status"])
+_GUARDIAN_READ_ONLY = (["dev"], ["dev", "list"], ["strict"], ["strict", "status"], ["undo", "list"], ["undo", "show"])
 
 
 def _guardian(args: list[str]) -> ShellPart | None:
     commands = [word for word in args if not word.startswith("-")]
-    if [word.lower() for word in commands] in _GUARDIAN_READ_ONLY:
+    lowered = [word.lower() for word in commands]
+    if lowered in _GUARDIAN_READ_ONLY or lowered[:2] == ["undo", "show"]:
         return None
-    if commands and commands[0].lower() in ("dev", "strict", "config"):
+    if commands and commands[0].lower() in ("dev", "strict", "config", "undo"):
         shown = " ".join(["guardian", *args])[:120]
         return ShellPart("self", UNKNOWN_TARGET, (f"changes AI Guardian's settings ({shown})",))
     return None

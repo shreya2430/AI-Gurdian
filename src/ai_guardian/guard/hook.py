@@ -9,6 +9,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
+import shutil
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -94,6 +97,53 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
         if call is None:
             return NO_OPINION, facts
         decision, part, effects = _decide_shell(call, cfg, command)
+        if cfg.undo_enabled and part.sql_result is not None and part.sql_result.cls == "destructive" and decision.action in {"ask", "allow"}:
+            decision = _backup_postgres(decision, command, part.sql or "", str(cwd or os.getcwd()), home, cfg)
+        if part.action is not None and part.action.undoable and decision.action in {"ask", "allow"} and cfg.undo_enabled:
+            try:
+                from ai_guardian.undo.store import create_backup
+
+                info = part.action
+                backup = None
+                paths = list(info.paths)
+                if info.kind == "git" and info.git_op == "clean":
+                    paths = _git_clean_paths(info.repo or str(cwd or os.getcwd()), command)
+                if info.kind == "files" and paths:
+                    backup = create_backup(home, kind="files", summary=effects[0] if effects else "selected files",
+                                           command=command, cwd=str(cwd or os.getcwd()), data={"paths": paths},
+                                           max_backup_mb=cfg.undo_max_backup_mb, keep_days=cfg.undo_keep_days,
+                                           max_total_mb=cfg.undo_max_total_mb)
+                elif info.kind == "git" and info.git_op in {"reset-hard", "checkout-paths", "restore"}:
+                    repo = info.repo or str(cwd or os.getcwd())
+                    head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True,
+                                          text=True, timeout=1, check=True).stdout.strip()
+                    branch = subprocess.run(["git", "-C", repo, "branch", "--show-current"], capture_output=True,
+                                            text=True, timeout=1, check=True).stdout.strip()
+                    stash = subprocess.run(["git", "-C", repo, "stash", "create", "AI Guardian undo"],
+                                           capture_output=True, text=True, timeout=2, check=True).stdout.strip()
+                    backup = create_backup(home, kind="git", summary=effects[0] if effects else "Git changes",
+                                           command=command, cwd=repo,
+                                           data={"head": head, "branch": branch, "stash": stash, "git_op": info.git_op,
+                                                 "paths": list(info.paths),
+                                                 "restore_instruction": f"Restore saved Git state at {head}"},
+                                           max_backup_mb=cfg.undo_max_backup_mb, keep_days=cfg.undo_keep_days,
+                                           max_total_mb=cfg.undo_max_total_mb)
+                    refs = [head] + ([stash] if stash else [])
+                    for index, sha in enumerate(refs):
+                        subprocess.run(["git", "-C", repo, "update-ref", f"refs/ai-guardian/{backup['id']}/{index}", sha],
+                                       timeout=1, check=True)
+                else:
+                    decision = Decision(decision.action, decision.reason + "\nNo backup: this action is not supported yet.", decision.cls)
+            except TimeoutError:
+                decision = Decision(decision.action, decision.reason + "\nNo backup: it took too long.", decision.cls)
+            except ValueError:
+                decision = Decision(decision.action, decision.reason + "\nNo backup: it exceeds the configured size limit.", decision.cls)
+            except Exception:  # noqa: BLE001 - backup failure must never allow a destructive action silently
+                decision = Decision(decision.action, decision.reason + "\nNo backup: AI Guardian couldn't save it.", decision.cls)
+            else:
+                if info.kind == "files" and paths or info.kind == "git" and info.git_op in {"reset-hard", "checkout-paths", "restore"}:
+                    if backup:
+                        decision = Decision(decision.action, decision.reason + f"\nBackup saved: undo with `guardian undo {backup['id']}`.", decision.cls)
         facts.update(source="shell", target=part.target.key(), effects=effects)
         if part.sql_result is not None:
             facts.update(fingerprint=part.sql_result.fingerprint, kinds=list(part.sql_result.kinds))
@@ -150,9 +200,105 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
                 result.cls, call.target, cfg,
                 effects=facts["effects"], sql=";\n".join(call.sql), source="mcp",
             )
+            if result.cls == "destructive" and cfg.undo_enabled:
+                decision = Decision(decision.action, decision.reason + "\nNo backup: AI Guardian can't reach this database to back it up.", decision.cls)
         return decision, facts
 
     return NO_OPINION, facts
+
+
+def _git_clean_paths(repo: str, command: str) -> list[str]:
+    """Ask Git for the exact dry-run removal list; never run the destructive command."""
+    try:
+        words = shlex.split(command)
+        clean = next(i for i, word in enumerate(words) if word == "clean")
+        flags = words[clean + 1:]
+        result = subprocess.run(["git", "-C", repo, "clean", "-n", *flags], capture_output=True,
+                                text=True, timeout=2, check=False)
+        removed = []
+        for line in result.stdout.splitlines():
+            match = re.match(r"Would remove (.*)$", line.strip())
+            if match:
+                removed.append(str(Path(repo) / match.group(1)))
+        return removed
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return []
+
+
+def _backup_postgres(decision: Decision, command: str, sql: str, cwd: str, home: Path, cfg: Config) -> Decision:
+    """Dump affected tables using only connection details written in the command."""
+    from ai_guardian.undo.store import create_backup
+
+    try:
+        words = shlex.split(command)
+        if "psql" not in [Path(word).name for word in words]:
+            raise ValueError("not a psql command")
+        url = next((word for word in words if word.startswith(("postgres://", "postgresql://"))), None)
+        options: list[str] = []
+        explicit: set[str] = set()
+        index = 0
+        while index < len(words):
+            word = words[index]
+            if word in {"-h", "--host", "-p", "--port", "-U", "--username", "-d", "--dbname"} and index + 1 < len(words):
+                flag = {"-h": "-h", "--host": "-h", "-p": "-p", "--port": "-p", "-U": "-U", "--username": "-U", "-d": "-d", "--dbname": "-d"}[word]
+                options.extend((flag, words[index + 1]))
+                explicit.add(flag)
+                index += 2
+                continue
+            index += 1
+        if not url and not ({"-h", "-d"} <= explicit or {"-h", "-U", "-d"} <= explicit):
+            raise ValueError("connection not explicit")
+        tables = list(dict.fromkeys(re.findall(r"(?i)\b(?:table|from|into|update)\s+([\w.\"]+)", sql)))
+        if not tables or re.search(r"(?i)\b(?:database|schema)\b", sql):
+            raise ValueError("affected tables aren't safely identifiable")
+        env = os.environ.copy()
+        for word in words:
+            if word.startswith("PGPASSWORD="):
+                env["PGPASSWORD"] = word.split("=", 1)[1]
+        args = ["pg_dump", "--format=custom"]
+        if url:
+            args.append(url)
+        else:
+            args.extend(options)
+        for table in tables:
+            args.extend(("-t", table))
+        args.append("-w")
+        entry = create_backup(home, kind="postgres", summary="Postgres tables " + ", ".join(tables),
+                              command=command, cwd=cwd, data={"tables": tables},
+                              max_backup_mb=cfg.undo_max_backup_mb, keep_days=cfg.undo_keep_days,
+                              max_total_mb=cfg.undo_max_total_mb, timeout=cfg.undo_timeout_seconds)
+        destination = home / "backups" / entry["id"] / "database.dump"
+        with destination.open("wb") as output:
+            subprocess.run(args, cwd=cwd, env=env, stdout=output, stderr=subprocess.PIPE,
+                           timeout=cfg.undo_timeout_seconds, check=True)
+        os.chmod(destination, 0o600)
+        entry["size_bytes"] = destination.stat().st_size
+        restore_args = ["pg_restore", "--clean", "--if-exists", "-w"]
+        if url:
+            restore_args.extend(("-d", url))
+        else:
+            restore_args.extend(options)
+        restore_args.append(str(destination))
+        entry["restore_args"] = restore_args
+        entry["restore_env"] = {"PGPASSWORD": env["PGPASSWORD"]} if "PGPASSWORD" in env and any(w.startswith("PGPASSWORD=") for w in words) else {}
+        if destination.stat().st_size > cfg.undo_max_backup_mb * 1024 * 1024:
+            shutil.rmtree(home / "backups" / entry["id"], ignore_errors=True)
+            return Decision(decision.action, decision.reason + "\nNo backup: it exceeds the configured size limit.", decision.cls)
+        (home / "backups" / entry["id"] / "manifest.json").write_text(json.dumps(entry, indent=2) + "\n")
+        os.chmod(home / "backups" / entry["id"] / "manifest.json", 0o600)
+        return Decision(decision.action, decision.reason + f"\nBackup saved: undo with `guardian undo {entry['id']}`.", decision.cls)
+    except subprocess.TimeoutExpired:
+        try:
+            shutil.rmtree(home / "backups" / entry["id"], ignore_errors=True)
+        except (UnboundLocalError, OSError):
+            pass
+        return Decision(decision.action, decision.reason + "\nNo backup: it took too long.", decision.cls)
+    except Exception:
+        try:
+            shutil.rmtree(home / "backups" / entry["id"], ignore_errors=True)
+        except (UnboundLocalError, OSError):
+            pass
+        return Decision(decision.action, decision.reason + "\nNo backup: AI Guardian can't reach this database to back it up.", decision.cls)
 
 
 def _decide_shell(call: ShellCall, cfg: Config, command: str) -> tuple[Decision, ShellPart, list[str]]:

@@ -213,6 +213,14 @@ In strict mode the deny tells Claude to stop and tell you what it wanted to run 
 
 `guardian explain "<SQL or command>"` shows the decision, the class, each effect and the exact message for anything you type.
 
+## Undo
+
+For destructive shell actions, the PreToolUse hook saves the files or Git state it can before the user approves the command. A declined action leaves a backup until cleanup. `guardian undo list` shows saved backups, `guardian undo show <id>` displays one, `guardian undo <id>` previews and restores it, and `guardian undo clean` removes old or over-budget backups. Existing files are moved aside before restore. File backups stop at the configured size limit (1 GB by default); backups are kept 7 days and total 5 GB by default. Change these values in `[undo]` in `config.toml` (`enabled`, `max_backup_mb`, `keep_days`, `max_total_mb`, `timeout_seconds`). The hook spends at most 8 seconds backing up.
+
+Git refs and untracked file copies can be restored where supported. AI Guardian cannot back up cloud or infrastructure actions, database MCP calls, database or schema drops, or destructive database commands without an explicit connection and available `pg_dump`. A force push is not run during restore; restore should provide the matching `git push --force-with-lease` command. Backups are local and may use disk space.
+
+The hook also records MCP tool names and skill names, never their arguments, in `~/.ai-guardian/usage.jsonl` for the unused tools feature. The file is local and rotates at 2 MB.
+
 ## Custom SQL tools
 
 If a database server's SQL tool isn't recognised, `guardian check` says so. Add the tool's full name and the argument that holds the SQL to `~/.ai-guardian/config.toml`:

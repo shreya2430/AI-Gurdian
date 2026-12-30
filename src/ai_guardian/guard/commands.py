@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from dataclasses import replace
 from datetime import datetime
@@ -22,7 +23,7 @@ from .shell import inspect_command
 from .sql import classify_sql
 from .targets import Target, host_target, mcp_target, neon_target, supabase_target
 
-ACTIONS = frozenset({"explain", "dev", "strict", "log", "check", "ui"})
+ACTIONS = frozenset({"explain", "dev", "strict", "log", "undo", "check", "ui"})
 
 # A database nobody named: never development, so writes ask.
 UNNAMED_TARGET = Target("unknown", "", "your database")
@@ -61,6 +62,10 @@ def add_parsers(sub: Any) -> None:
     p.add_argument("--limit", type=_positive, default=20, help="how many (default 20)")
     p.add_argument("--json", action="store_true", help="print JSON")
 
+    p = sub.add_parser("undo", help="List or restore saved backups")
+    p.add_argument("undo_args", nargs="*")
+    p.add_argument("--yes", action="store_true", help="restore without asking for confirmation")
+
     p = sub.add_parser("check", help="Check which database tools Claude Code can reach and whether they're guarded")
     p.add_argument("--project", type=Path, help="the project folder (default: this folder)")
     p.add_argument("--json", action="store_true", help="print JSON")
@@ -77,6 +82,7 @@ def run(args: argparse.Namespace) -> int:
         "dev": _dev,
         "strict": _strict,
         "log": _log,
+        "undo": _undo,
         "check": _check,
         "ui": _ui,
     }[args.action](args, home)
@@ -265,6 +271,60 @@ def _broken_config(cfg: Config) -> int:
 
 # ---------------------------------------------------------------------------
 # log
+
+
+def _undo(args: argparse.Namespace, home: Path) -> int:
+    from ai_guardian.undo.restore import restore
+    from ai_guardian.undo.store import get_backup, list_backups, prune
+
+    parts = args.undo_args
+    if not parts or parts == ["list"]:
+        rows = list_backups(home)
+        if not rows:
+            print("No undo backups.")
+            return 0
+        for row in rows:
+            size = f"{int(row.get('size_bytes', 0)) / 1024:.0f} KB"
+            print(f"{row['id']}  {row.get('created', '')}  {row.get('summary', '')}  {size}  {row.get('status', 'saved')}")
+        return 0
+    if parts == ["clean"]:
+        prune(home)
+        print("Removed old and over-budget undo backups.")
+        return 0
+    if len(parts) == 2 and parts[0] == "show":
+        row = get_backup(home, parts[1])
+        if not row:
+            print(f"No backup named {parts[1]}", file=sys.stderr)
+            return 1
+        print(json.dumps(row, indent=2))
+        return 0
+    if len(parts) != 1:
+        return _usage("use guardian undo [list|show <id>|<id>|clean]")
+    backup_id = parts[0]
+    try:
+        preview = restore(home, backup_id, dry_run=True)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print("Restore will:")
+    for step in preview["steps"]:
+        print(f"- {step}")
+    if not args.yes:
+        try:
+            answer = input("Restore? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in {"y", "yes"}:
+            print("Restore cancelled.")
+            return 1
+    try:
+        result = restore(home, backup_id, dry_run=False)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        print(f"Restore failed: {exc}", file=sys.stderr)
+        return 1
+    for step in result["steps"]:
+        print(step)
+    return 0
 
 
 def _log(args: argparse.Namespace, home: Path) -> int:
