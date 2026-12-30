@@ -340,6 +340,32 @@ def test_quick_keywords_match_the_python_list():
     guard = GUARD.read_text()
     words = guard.split('QUICK_KEYWORDS="', 1)[1].split('"', 1)[0].split()
     assert sorted(words) == sorted(QUICK_KEYWORDS)
+    assert "grep -qiE \"$ACTION_HINTS\"" in guard
+
+
+@pytest.mark.parametrize("command", [
+    "rm -rf src", "rm -Rf src", "rm --recursive src", "rm *.log", "git push --force",
+    "git reset --hard", "git branch -D old", "git checkout -- src", "git restore src",
+    "git stash drop", "git clean -fd", "terraform destroy", "kubectl delete pod x",
+    "aws s3 rm s3://b --recursive", "aws ec2 terminate-instances --instance-ids i-1",
+    "gcloud projects delete p", "gsutil rm -r gs://b", "az group delete -n x",
+    "vercel remove app", "netlify sites:delete x", "fly apps destroy x", "heroku apps:destroy -a x",
+    "supabase projects delete x", "neonctl projects delete x", "firebase projects:delete x", "railway down",
+])
+def test_action_commands_reach_python(tmp_path, command):
+    rt = echo_runtime(tmp_path)
+    result = run_guard(payload("Bash", {"command": command}), AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(tmp_path / "home"))
+    assert result.stdout.decode().strip() == FIXED
+
+
+@pytest.mark.parametrize("command", [
+    "ls -la", "cat README.md", "git status", "git commit -m save", "git push origin main",
+    "npm test", "rm file.txt", "rm -f file.txt", "terraform plan", "kubectl get pods",
+    "aws s3 ls", "gcloud compute instances list", "docker rm -f c",
+])
+def test_ordinary_shell_commands_still_skip_python(tmp_path, command):
+    result = run_guard(payload("Bash", {"command": command}), AI_GUARDIAN_HOME=str(tmp_path / "home"))
+    assert result.stdout == b""
 
 
 @pytest.mark.parametrize(

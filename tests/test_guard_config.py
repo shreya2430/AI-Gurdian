@@ -91,6 +91,7 @@ def test_normalise_pattern():
     assert normalise_pattern("localhost") == "host:localhost"
     assert normalise_pattern(" Supabase:abcd1234 ") == "supabase:abcd1234"
     assert normalise_pattern("mcp:pg-dev") == "mcp:pg-dev"
+    assert normalise_pattern("path:/Users/me/scratch/*") == "path:/Users/me/scratch/*"
     assert normalise_pattern("postgres://app:secret@db.local:5432/app") == "host:db.local"
     for bad in ("foo:bar", "", "host:", "unknown:x"):
         with pytest.raises(ValueError):
