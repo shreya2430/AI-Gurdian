@@ -185,6 +185,7 @@ def test_destructive_shell_asks_and_names_backup(tmp_path, monkeypatch):
     from ai_guardian.guard.hook import handle
     from ai_guardian.undo.store import list_backups
     monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    monkeypatch.setattr("ai_guardian.guard.actions._quiet_path", lambda *a: False)  # pytest may use /tmp
     target = tmp_path / "tree"
     target.mkdir()
     (target / "file.txt").write_text("keep")
@@ -202,6 +203,7 @@ def test_deleted_git_branch_can_be_recreated(tmp_path, monkeypatch):
     from ai_guardian.undo.store import list_backups
     from ai_guardian.undo.restore import restore
     monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    monkeypatch.setattr("ai_guardian.guard.actions._quiet_path", lambda *a: False)  # pytest may use /tmp
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True)
@@ -281,6 +283,7 @@ def test_a_database_backup_never_keeps_the_password(tmp_path, monkeypatch):
 def test_a_saved_backup_does_not_say_it_cannot_be_undone(tmp_path, monkeypatch):
     from ai_guardian.guard.hook import handle
     monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    monkeypatch.setattr("ai_guardian.guard.actions._quiet_path", lambda *a: False)  # pytest may use /tmp
     target = tmp_path / "tree"
     target.mkdir()
     (target / "file.txt").write_text("keep")
@@ -339,6 +342,7 @@ def test_a_backup_never_runs_programs_from_the_repos_git_config(tmp_path, monkey
     import subprocess
     from ai_guardian.guard.hook import handle
     monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    monkeypatch.setattr("ai_guardian.guard.actions._quiet_path", lambda *a: False)  # pytest may use /tmp
     repo = tmp_path / "repo"
     repo.mkdir()
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -362,6 +366,7 @@ def _repo_with_backup(tmp_path, monkeypatch):
     from ai_guardian.guard.hook import handle
     from ai_guardian.undo.store import list_backups
     monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    monkeypatch.setattr("ai_guardian.guard.actions._quiet_path", lambda *a: False)  # pytest may use /tmp
     repo = tmp_path / "repo"
     repo.mkdir()
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -403,6 +408,7 @@ def test_restoring_files_refuses_a_folder_swapped_for_a_link(tmp_path, monkeypat
     from ai_guardian.undo.restore import restore
     from ai_guardian.undo.store import list_backups
     monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    monkeypatch.setattr("ai_guardian.guard.actions._quiet_path", lambda *a: False)  # pytest may use /tmp
     work = tmp_path / "work"
     (work / "notes").mkdir(parents=True)
     (work / "notes" / "a.md").write_text("draft")
