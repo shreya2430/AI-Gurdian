@@ -468,7 +468,7 @@ function ago(epoch) {
   const days = (Date.now() / 1000 - epoch) / 86400;
   if (days < 1 / 24) return "just now";
   if (days < 1) return `${Math.round(days * 24)} h ago`;
-  if (days < 60) return `${Math.round(days)} days ago`;
+  if (days < 60) return `${plural(Math.round(days), "day")} ago`;
   return `${Math.round(days / 30)} months ago`;
 }
 

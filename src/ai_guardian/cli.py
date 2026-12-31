@@ -22,6 +22,43 @@ def write_json(path, data):
     atomic_write(path, (json.dumps(data, indent=2) + "\n").encode())
 
 
+# guardian's own options for vet and add. Everything else from the first word
+# that isn't one of them is the thing to check, flags included (npx -y …).
+_FLAGS = {"--no-sandbox", "--offline", "--json", "--yes", "--force"}
+_VALUED = {"--name", "--scope", "--only", "--preset"}
+
+
+def _thing_last(argv: list[str]) -> list[str]:
+    """Put `--` before the command to check, so `vet npx -y pkg` keeps its -y.
+
+    Guardian's own flags may come before the command or after it.
+    """
+    if not argv or argv[0] not in ("vet", "add") or "--" in argv:
+        return list(argv)
+    ours, rest, i = [argv[0]], argv[1:], 0
+    while i < len(rest):
+        word = rest[i]
+        if word in _FLAGS or word in ("-h", "--help") or word.split("=", 1)[0] in _VALUED and "=" in word:
+            ours.append(word)
+        elif word in _VALUED and i + 1 < len(rest):
+            ours += [word, rest[i + 1]]
+            i += 1
+        else:
+            break
+        i += 1
+    thing, tail = rest[i:], []
+    while thing:
+        if thing[-1] in _FLAGS or thing[-1].split("=", 1)[0] in _VALUED and "=" in thing[-1]:
+            tail.insert(0, thing.pop())
+        elif len(thing) > 2 and thing[-2] in _VALUED:
+            tail[:0] = thing[-2:]
+            del thing[-2:]
+        else:
+            break
+    ours += tail
+    return ours + (["--"] + thing if thing else [])
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="guardian",
@@ -70,7 +107,7 @@ def main(argv=None):
     p = sub.add_parser("uninstall", help="Preview or restore a Guardian-managed config")
     p.add_argument("--config", type=Path, required=True)
     p.add_argument("--apply", action="store_true")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_thing_last(sys.argv[1:] if argv is None else list(argv)))
     if args.action in guard_commands.ACTIONS:
         return guard_commands.run(args)
     if args.action in vet_commands.ACTIONS:

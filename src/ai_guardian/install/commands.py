@@ -269,7 +269,7 @@ def _tidy(args: argparse.Namespace, paths: claude.Paths) -> int:
               "(names only); check back after a month of work.")
         return 0
     days_seen = int((time.time() - tidy["tracking_since"]) / 86400)
-    print(f"AI Guardian has been watching which tools Claude uses for {days_seen} day(s).")
+    print(f"AI Guardian has been watching which tools Claude uses for {days_seen} day{'' if days_seen == 1 else 's'}.")
     if not tidy["enough_data"]:
         print(f"That's less than {args.days} days, so these may just not have come up yet.")
     if not (tidy["servers"] or tidy["tools"] or tidy["skills"]):
