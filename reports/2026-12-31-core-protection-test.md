@@ -97,3 +97,13 @@ These older rules are loud on some trusted plugins:
 - A plugin's own CI workflow (`.github/workflows`) setting `ANTHROPIC_BASE_URL` is flagged, even though Claude never runs that file.
 
 Each is worth softening, for example to "Worth a look", or by skipping CI files.
+
+## Update: gaps an outside audit found after this run
+
+An outside release audit of 0.2.0 found cases this run didn't cover. All were reproduced, then fixed in 0.2.1 with tests:
+
+- **Options before the subcommand hid destructive commands from the hook.** Examples: `git -C repo reset --hard`, `git -c k=v push --force`, `kubectl -n prod delete …`, `helm -n prod uninstall …` and `docker -H host volume rm …`. The 24 cases above wrote every command in its plain form, so they missed this.
+- **`guardian tools <server>` cleared a server's deny rules** when nothing was typed at its prompt.
+- **`guardian add --preset read-only` installed every tool** when the tool list was unknown, for example with `--no-sandbox`.
+- **A tool marked both read-only and destructive counted as read-only.**
+- **The runtime's own scripts pointed at a temporary build folder.**
