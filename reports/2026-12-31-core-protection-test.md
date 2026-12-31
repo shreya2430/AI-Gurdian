@@ -7,6 +7,8 @@ This run tested the two things AI Guardian is for:
 
 Everything ran against a throwaway Claude Code setup (`HOME`, `CLAUDE_CONFIG_DIR` and `AI_GUARDIAN_HOME` pointed at a scratch folder), on macOS with Docker Desktop.
 
+**Raw data:** [hook cases](data/2026-12-31-guard-results.json) (from [this script](data/2026-12-31-guard-cases.py)), [live servers](data/2026-12-31-vet-live-servers.txt), and the attack set via `python research/cisco-eval/scripts/aiguardian_check.py` ([output](../research/cisco-eval/results/aiguardian.json)). Paths in the hook messages were changed to `/Users/me`.
+
 ## Stopping harmful commands
 
 Real PreToolUse payloads were piped into `hooks/guard`, the same script Claude Code runs. The script is `reports/data/2026-12-31-guard-cases.py`.
