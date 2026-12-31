@@ -335,3 +335,64 @@ def test_tidy_leaves_out_what_was_just_installed(env):
     plan.install_server(paths, Subject("npm", "a", "1"), "fresh", [{"name": "q", "group": "reads"}, {"name": "w", "group": "changes"}], ["q", "w"], home=home)
     tidy = plan.tidy_suggestions(paths, home=home, now=now)
     assert tidy["servers"] == [] and tidy["tools"] == []
+
+
+def _fake_add(monkeypatch, env, tools):
+    paths, home = env
+    from ai_guardian.install import commands
+    from ai_guardian.vet import findings as F
+
+    def fake_check(subject, **kwargs):
+        report = F.Report(subject.display(), "npm")
+        report.tools = tools
+        subject.version = "2.0.0"
+        return report
+
+    monkeypatch.setattr(commands, "check_subject", fake_check)
+    monkeypatch.setattr(commands.claude, "claude_paths", lambda project=None: paths)
+    monkeypatch.setenv("AI_GUARDIAN_HOME", str(home))
+
+
+TWO_TOOLS = [{"name": "query", "group": "reads", "group_label": "Reads only", "description": ""},
+             {"name": "drop_table", "group": "destructive", "group_label": "Can delete or destroy", "description": ""}]
+
+
+def _deny_rules(paths):
+    settings = paths.config_dir / "settings.json"
+    return json.loads(settings.read_text()).get("permissions", {}).get("deny", []) if settings.exists() else []
+
+
+def test_guardian_tools_with_only_a_name_lists_and_changes_nothing(env, monkeypatch, capsys):
+    paths, _ = env
+    from ai_guardian.cli import main
+    _fake_add(monkeypatch, env, TWO_TOOLS)
+    assert main(["add", "@acme/db-mcp", "--preset", "read-only", "--yes"]) == 0
+    before = _deny_rules(paths)
+    assert before
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    assert main(["tools", "db"]) == 0
+    out = capsys.readouterr().out
+    assert _deny_rules(paths) == before
+    assert "drop_table" in out and "off" in out and "--only" in out
+
+
+def test_pressing_enter_in_guardian_tools_keeps_the_current_choice(env, monkeypatch, capsys):
+    paths, _ = env
+    from ai_guardian.cli import main
+    _fake_add(monkeypatch, env, TWO_TOOLS)
+    assert main(["add", "@acme/db-mcp", "--preset", "read-only", "--yes"]) == 0
+    before = _deny_rules(paths)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
+    assert main(["tools", "db"]) == 0
+    assert _deny_rules(paths) == before
+
+
+@pytest.mark.parametrize("choice", [["--preset", "read-only"], ["--preset", "no-delete"], ["--only", "query"]])
+def test_a_tool_choice_without_the_tool_list_is_refused(env, monkeypatch, capsys, choice):
+    paths, _ = env
+    from ai_guardian.cli import main
+    _fake_add(monkeypatch, env, [])  # e.g. --no-sandbox: the tools were never listed
+    assert main(["add", "@acme/db-mcp", *choice, "--yes"]) != 0
+    assert "tool" in capsys.readouterr().err.lower()
+    assert not paths.claude_json.exists() or "db" not in json.loads(paths.claude_json.read_text()).get("mcpServers", {})

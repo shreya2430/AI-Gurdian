@@ -160,8 +160,25 @@ main() {
         return 0
     fi
     rm -rf "$old"
+    fix_script_paths
     write_pointers
     note "runtime ready ($runtime)"
+}
+
+# The runtime was built in $new and renamed, but its scripts (bin/guardian,
+# bin/activate, ...) still name $new. Point them at the final folder.
+fix_script_paths() {
+    for f in "$runtime"/bin/*; do
+        [ -f "$f" ] && [ ! -L "$f" ] || continue
+        grep -qF -e "$new" "$f" 2>/dev/null || continue
+        tmp=$f.fix.$$
+        awk -v from="$new" -v to="$runtime" '{
+            out = ""
+            while ((i = index($0, from)) > 0) { out = out substr($0, 1, i - 1) to; $0 = substr($0, i + length(from)) }
+            print out $0
+        }' "$f" >"$tmp" && cat "$tmp" >"$f"
+        rm -f "$tmp"
+    done
 }
 
 main

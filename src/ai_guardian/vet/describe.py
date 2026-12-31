@@ -238,7 +238,7 @@ _WORDS = {
 
 def group_tool(tool: dict) -> str:
     annotations = tool.get("annotations") if isinstance(tool.get("annotations"), dict) else {}
-    if annotations.get("destructiveHint") is True and annotations.get("readOnlyHint") is not True:
+    if annotations.get("destructiveHint") is True:  # it says it can destroy; believe the worse hint
         return "destructive"
     if annotations.get("readOnlyHint") is True:
         return "reads"

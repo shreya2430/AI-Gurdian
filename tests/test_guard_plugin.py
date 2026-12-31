@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -54,7 +55,7 @@ def run_guard(data: str | bytes, **env: str) -> subprocess.CompletedProcess[byte
     )
 
 
-def fake_runtime(base: Path, body: str, version: str = "0.2.0") -> Path:
+def fake_runtime(base: Path, body: str, version: str = "0.2.1") -> Path:
     """A runtime whose python is a shell script, so no real Python starts."""
     rt = base / "rt"
     (rt / "bin").mkdir(parents=True)
@@ -87,9 +88,9 @@ def test_manifests():
     assert market["plugins"][0]["name"] == "ai-guardian"
     assert market["plugins"][0]["source"] == "./"
     assert plugin["name"] == "ai-guardian"
-    assert plugin["version"] == "0.2.0"
+    assert plugin["version"] == "0.2.1"
     assert f'GUARD_VERSION="{plugin["version"]}"' in GUARD.read_text()
-    assert 'version = "0.2.0"' in (ROOT / "pyproject.toml").read_text()
+    assert 'version = "0.2.1"' in (ROOT / "pyproject.toml").read_text()
 
 
 def test_hooks_json():
@@ -301,7 +302,7 @@ def test_setup_skips_current_runtime(tmp_path):
         env=clean_env(CLAUDE_PLUGIN_ROOT=str(ROOT)),
         timeout=60,
     ).stdout
-    assert stamp.splitlines()[0] == "0.2.0"
+    assert stamp.splitlines()[0] == "0.2.1"
     rt = fake_runtime(tmp_path, "exit 0\n")
     (rt / ".ai-guardian-stamp").write_text(stamp)
     home = tmp_path / "home"
@@ -355,6 +356,8 @@ def test_quick_keywords_match_the_python_list():
     "gcloud projects delete p", "gsutil rm -r gs://b", "az group delete -n x",
     "vercel remove app", "netlify sites:delete x", "fly apps destroy x", "heroku apps:destroy -a x",
     "supabase projects delete x", "neonctl projects delete x", "firebase projects:delete x", "railway down",
+    # Global options before the subcommand must not hide it.
+    "git -C repo reset --hard", "git -C . clean -fdx", "git -c a.b=1 push --force origin main", "git --no-pager -C sub branch -D old", "kubectl -n production delete deployment api", "kubectl --context prod delete ns x", "helm -n prod uninstall api", "docker -H tcp://x volume rm data", "docker --context prod system prune -af",
 ])
 def test_action_commands_reach_python(tmp_path, command):
     rt = echo_runtime(tmp_path)
@@ -366,6 +369,7 @@ def test_action_commands_reach_python(tmp_path, command):
     "ls -la", "cat README.md", "git status", "git commit -m save", "git push origin main",
     "npm test", "rm file.txt", "rm -f file.txt", "terraform plan", "kubectl get pods",
     "aws s3 ls", "gcloud compute instances list", "docker rm -f c",
+    "git -C repo status", "git -c a.b=1 push origin main", "kubectl -n prod get pods", "helm -n prod list",
 ])
 def test_ordinary_shell_commands_still_skip_python(tmp_path, command):
     result = run_guard(payload("Bash", {"command": command}), AI_GUARDIAN_HOME=str(tmp_path / "home"))
@@ -424,3 +428,20 @@ def test_a_tool_name_inside_the_input_cannot_hide_the_real_tool(tmp_path, tool_i
     data = payload("mcp__pg__query", tool_input)
     result = run_guard(data, AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(tmp_path / "home"))
     assert result.stdout.decode().strip() == FIXED, "the call must reach the Python check"
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv to build a real runtime")
+def test_setup_runtime_scripts_point_at_the_final_folder(tmp_path):
+    """The runtime is built in runtime.new.<pid> and then renamed; its scripts must still run."""
+    rt, home = tmp_path / "runtime", tmp_path / "home"
+    result = subprocess.run(
+        [str(SETUP)], capture_output=True,
+        env=clean_env(CLAUDE_PLUGIN_ROOT=str(ROOT), AI_GUARDIAN_RUNTIME=str(rt), AI_GUARDIAN_HOME=str(home)),
+        timeout=300,
+    )
+    assert result.returncode == 0
+    script = rt / "bin" / "guardian"
+    assert "runtime.new" not in script.read_text() and str(rt) in script.read_text()
+    assert "runtime.new" not in (rt / "bin" / "activate").read_text()
+    run = subprocess.run([str(script), "--version"], capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0 and "guardian" in run.stdout
