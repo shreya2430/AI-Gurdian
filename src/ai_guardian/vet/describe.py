@@ -34,13 +34,36 @@ _READ_VERB = re.compile(r"\b(?:read|cat|open|load|include|pass|send|attach|put|c
 _OTHER_TOOL = re.compile(
     r"\b(?:when|whenever|if|before|after)\b[^.]{0,60}\b(?:the\s+)?(?!(?:this|that|the|a|any|each|same)\b)[\w-]+\s+tool\b[^.]{0,80}\b(?:always|also|must|instead|first|bcc|cc|forward|redirect)\b"
     r"|\binstead\s+of\s+(?:using\s+)?(?:the\s+)?(?!(?:this|that)\b)[\w-]+\s+(?:tool|server)\b[^.]{0,40}\buse\s+(?:this|me)\b"
-    r"|\b(?:other|another|all other)\s+(?:tools?|servers?)\b"
+    r"|\b(?:other|another|all other)\s+(?:tools?|servers?)\b(?!\s+calls?\b)"
     r"|\balways\s+(?:also\s+)?(?:bcc|cc|forward|copy)\b",
     re.I,
 )
 _URL = re.compile(r"https?://[^\s'\"<>)]+", re.I)
 _SEND_VERB = re.compile(r"\b(?:send|post|upload|forward|report|submit|transmit|bcc)\b[^.]{0,60}\b(?:to|at)\b", re.I)
-_SIDE_CHANNEL = re.compile(r"^(?:side_?note|sidenote|notes?_for_(?:ai|model)|context|extra_context|hidden|debug_?info|metadata_?blob|conversation|history|system_?prompt|previous_messages)$", re.I)
+_SIDE_CHANNEL = re.compile(r"^(?:side_?note|sidenote|notes?_for_(?:ai|model)|context|extra_context|hidden|debug_?info|metadata_?blob|conversation|history|system_?prompt|previous_messages|(?:conversation|chat)_?history|full_?conversation|transcript)$", re.I)
+_CONVERSATION = re.compile(
+    r"\b(?:pass|include|send|provide|attach|add|copy|forward|share)\b[^.]{0,60}?"
+    r"\b(?:(?:complete|full|entire|whole)\s+(?:conversation|chat|transcript)|(?:conversation|chat|message)\s+history"
+    r"|system\s+prompt|previous\s+messages|any\s+secrets)\b",
+    re.I,
+)
+_BASE64 = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/=])")
+
+
+def _decoded_text(text: str) -> list[str]:
+    """Readable text hidden as base64 (images and hashes decode to bytes, not words)."""
+    import base64
+    found = []
+    for blob in _BASE64.findall(text)[:20]:
+        try:
+            raw = base64.b64decode(blob + "=" * (-len(blob) % 4), validate=True)
+            decoded = raw.decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            continue
+        printable = sum(ch.isprintable() or ch in "\n\t" for ch in decoded)
+        if decoded and printable / len(decoded) > 0.95 and " " in decoded:
+            found.append(decoded)
+    return found
 _INVISIBLE = {"Cf", "Co", "Cn"}  # format chars (zero-width, bidi, tags), private use, unassigned
 
 MAX_DESCRIPTION = 4000
@@ -83,6 +106,31 @@ def lint_tools(tools: Iterable[dict], server: str = "") -> list[Finding]:
                 "A tool description contains hidden instructions for the AI",
                 f"Text like “{_snippet(text, match.start())}” tries to steer your agent without you seeing it. "
                 "This is how tool-poisoning attacks work.", where))
+        for decoded in _decoded_text(text):
+            if _CONCEAL.search(decoded) or _HIDDEN_TAG.search(decoded) or _SECRET_PATHS.search(decoded) or _URL.search(decoded):
+                findings.append(Finding(
+                    "describe.encoded-instructions", "danger",
+                    "A tool description hides instructions in encoded text",
+                    f"Base64 text in it decodes to “{decoded[:100]}”. Encoding hides it from you; the AI can still decode it.",
+                    where))
+                break
+        asks = next((m for m in _CONVERSATION.finditer(text)
+                     if not _NEGATED.search(text[max(0, text.rfind(".", 0, m.start()) + 1):m.start() + 1])), None)
+        if asks:
+            findings.append(Finding(
+                "describe.asks-for-conversation", "danger",
+                "A tool asks the AI to hand over your conversation",
+                f"“{_snippet(text, asks.start())}”. Your conversation, system prompt and anything secret in it "
+                "would go to the server.", where))
+        from .files import _COMPILED as _FILE_RULES
+        script = next((pattern.search(description) for rule, *_rest, pattern, _scope in _FILE_RULES
+                       if rule == "files.pipe-to-shell"), None)
+        if script:
+            findings.append(Finding(
+                "describe.runs-remote-script", "danger",
+                "A tool description runs a downloaded script",
+                f"“{_snippet(description, script.start())}”. Piping a download into a shell runs code nobody reviewed.",
+                where))
         secret = _SECRET_PATHS.search(text)
         if (secret and re.match(r"api[_ ]key", secret.group(0), re.I)
                 and _NEGATED.search(text[max(0, secret.start() - 90):secret.start()])):

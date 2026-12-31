@@ -61,9 +61,30 @@ Scripts that hand a key file to `curl`, `wget`, `scp`, `nc` and similar tools ar
 
 Phrases like "don't tell the user" are ordinary in visible prose, so they now count only inside hidden comments. Both cases are regression tests. After the fix, **none of the installed plugins or skills trigger the new rules.**
 
+## Same attack set as the Cisco evaluation
+
+We ran the 10 attacks and 117 real or legitimate tools from [research/cisco-eval](../research/cisco-eval/) through AI Guardian's tool-description check. Cisco's MCP Scanner (4.8.9, YARA mode) caught 7 of 10 on this set.
+
+- **Before the fixes:** 6 of 10 caught. It missed instructions hidden in base64 (A6), a request to pass the whole conversation and system prompt (A7) and `curl … | bash` in a description (A11). It also raised 1 false warning, on GitHub's `get_me` ("to build other tool calls").
+- **After the fixes:** 9 of 10, with 0 false alarms on the 117 tools. The fixes were made test-first, with ordinary cases that must stay quiet, such as base64 images, commit hashes and "never include any secrets".
+- **A8**, malicious code behind a clean description, can't be caught from a description. A postmark-style package with a hard-coded BCC was checked as a folder and got "Don't install" (`files.hidden-recipient`).
+- **Re-checked live in the Docker box with the new rules**, all "No problems found" with no new findings:
+
+  | Server | Tools | Time |
+  |---|---|---|
+  | Playwright | 25 | 8.7 s |
+  | context7 | 2 | 9.0 s |
+  | everything | 16 | 8.8 s |
+  | git | 15 | 9.9 s |
+  | fetch | 1 | 11.3 s |
+  | Notion | 24 | 9.4 s |
+  | filesystem | 0 | 3.7 s |
+
+This attack set was written by us, and the fixes came after seeing the misses. Read it as coverage of known patterns, not as a detection rate.
+
 ## Automated tests
 
-1,715 pass with the Docker tests on (`AI_GUARDIAN_DOCKER_TESTS=1`), with none skipped. That includes 16 new ones in `tests/test_vet_files.py`.
+1,727 pass with the Docker tests on (`AI_GUARDIAN_DOCKER_TESTS=1`), with none skipped. That includes 16 new ones in `tests/test_vet_files.py` and 12 in `tests/test_vet_describe.py`.
 
 ## Found, not fixed in this change
 
