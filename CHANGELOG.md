@@ -10,6 +10,9 @@
 - `guardian vet` now reads a skill's instructions (and a plugin's skills, agents and commands) the way it reads tool descriptions: hidden orders such as "ignore previous instructions" or a concealed step in an HTML comment, instructions to send private keys out, and invisible characters. Scripts that upload a key or credential file (`curl ... @~/.ssh/id_rsa`, `cat ~/.aws/credentials | nc ...`) are caught too; using a key to log in (`scp -i`) is not.
 - Tool descriptions are now also checked for instructions hidden in base64, requests to hand over the conversation or system prompt, and `curl … | bash`. On the attack set used to evaluate Cisco's MCP Scanner, AI Guardian catches 9 of 10 from descriptions alone (the tenth, malicious code behind a clean description, is caught by reading the code), with no false alarms on 117 real tools.
 - Rewrite the README around what AI Guardian does, with demo GIFs, the test results and a comparison with Cisco's MCP Scanner.
+- Fix `guardian vet npx -y <package>` and `guardian add npx -y <package>` failing with "unrecognized arguments" when typed in a shell: the command's own flags (such as `-y`) were read as guardian options. Guardian's options can now go before or after the command.
+- The page and `guardian tidy` say "1 day", not "1 days".
+- README: a contents list, and a fourth GIF showing What you have with 8 servers and 3 skills.
 - Add local undo backups for supported destructive file and Git operations, with `guardian undo` list, show, restore and cleanup commands and configurable retention limits.
 - Record MCP tool and skill names locally in `usage.jsonl` to support identifying unused tools; arguments are not recorded.
 - Ask before destructive non-database shell actions, including risky file removals, destructive Git operations, infrastructure teardown and cloud resource deletion. Scratch paths can be marked quiet with `path:` development patterns.

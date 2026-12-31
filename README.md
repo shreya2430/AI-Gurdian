@@ -6,6 +6,21 @@ It runs on your computer, needs no account or API key, and sends nothing anywher
 
 ![Checking a package that's on a malware list: AI Guardian says "Don't install"](docs/media/catch-a-bad-package.gif)
 
+**Contents**
+
+- [The problem](#the-problem)
+- [What it does](#what-it-does)
+  - [1. Checks a tool before you install it](#1-checks-a-tool-before-you-install-it)
+  - [2. Installs only the tools you need](#2-installs-only-the-tools-you-need)
+  - [3. Asks first, and lets you undo](#3-asks-first-and-lets-you-undo)
+  - [4. Keeps your setup tidy](#4-keeps-your-setup-tidy)
+- [Tested on real servers and real agents](#tested-on-real-servers-and-real-agents)
+- [How it compares with Cisco's MCP Scanner](#how-it-compares-with-ciscos-mcp-scanner)
+- [Install](#install)
+- [What you'll see in Claude Code](#what-youll-see-in-claude-code)
+- [Commands](#commands)
+- [Privacy](#privacy) · [Limits](#limits) · [Uninstall](#uninstall) · [Development](#development)
+
 ## The problem
 
 Claude Code gets its powers from MCP servers, skills and plugins that anyone can publish, and from permission to run commands on your machine. Both are going wrong in practice:
@@ -37,11 +52,11 @@ You get one of four answers: **No problems found**, **Only partly checked**, **R
 
 ### 2. Installs only the tools you need
 
-A server can give Claude dozens of tools. AI Guardian sorts them into *reads*, *changes things*, *deletes*, *sends things out* and *runs commands*, and lets you keep only what you need. One click picks **Read-only**. The rest are switched off with Claude Code deny rules. It installs the exact version that was checked, and later it points out what you haven't used in 30 days.
+A server can give Claude dozens of tools. AI Guardian sorts them into *reads*, *changes things*, *deletes*, *sends things out* and *runs commands*, and lets you keep only what you need. One click picks **Read-only**. The rest are switched off with Claude Code deny rules. It installs the exact version that was checked.
 
 ![Checking server-everything in the locked box, choosing Read-only (13 of 16 tools) and installing it](docs/media/check-and-install-only-what-you-need.gif)
 
-### 3. Asks before anything it can't take back, and lets you undo it
+### 3. Asks first, and lets you undo
 
 Before Claude runs a tool, AI Guardian reads what it's about to do:
 
@@ -52,6 +67,12 @@ Before Claude runs a tool, AI Guardian reads what it's about to do:
 It asks in every permission mode, including "always allow" and `bypassPermissions`. When you approve a delete, it saves a copy first, so **Undo** can bring it back.
 
 ![Trying DROP TABLE, the decisions log, and restoring a folder an agent deleted](docs/media/ask-first-and-undo.gif)
+
+### 4. Keeps your setup tidy
+
+Every tool you have is one more thing the AI might pick, and one more thing that can go wrong. **What you have** lists every server, tool and skill, with how many tools are on and when each was last used. After 30 days it suggests what to remove: whole servers you never use, a skill nobody calls, or just the unused tools on a server you do use, switched off in one click. Anything installed in the last 30 days is never suggested. It only records tool names, never what they were used for.
+
+![8 servers and 3 skills: 29 things unused in 30 days, switching off Playwright's unused tools in one click](docs/media/keep-it-tidy.gif)
 
 ## Tested on real servers and real agents
 
