@@ -188,7 +188,9 @@ You need Claude Code on macOS or Linux, and [uv](https://docs.astral.sh/uv/) or 
     claude plugin marketplace add shreya2430/AI-Gurdian
     claude plugin install ai-guardian@ai-guardian
 
-While the repository is private, add the marketplace from a local clone instead: `claude plugin marketplace add /path/to/AI-Gurdian`.
+Only want the `guardian` command, without the Claude Code plugin? Install it from PyPI:
+
+    pipx install ai-guardian-local      # or: uv tool install ai-guardian-local
 
 Start a new Claude Code session. The first time, AI Guardian sets up its own Python environment in the background, which takes 10–30 seconds. Run `/ai-guardian:check` to see that it's working.
 
