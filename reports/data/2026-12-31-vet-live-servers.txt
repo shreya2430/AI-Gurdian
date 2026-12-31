@@ -1,0 +1,9 @@
+# guardian vet on 7 real MCP servers, each started in the Docker box (31 Dec 2026)
+# command | verdict | server started | tools listed | seconds | findings
+npx -y @playwright/mcp | looks-ok | started True | tools 25 | s 8.72 | []
+npx -y @upstash/context7-mcp | looks-ok | started True | tools 2 | s 9.04 | []
+npx -y @modelcontextprotocol/server-everything | looks-ok | started True | tools 16 | s 8.78 | []
+uvx mcp-server-git | looks-ok | started True | tools 15 | s 9.88 | []
+uvx mcp-server-fetch | looks-ok | started True | tools 1 | s 11.25 | []
+npx -y @notionhq/notion-mcp-server | looks-ok | started True | tools 24 | s 9.41 | []
+npx -y @modelcontextprotocol/server-filesystem | looks-ok | started True | tools 0 | s 3.73 | []
