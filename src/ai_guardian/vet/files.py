@@ -68,6 +68,17 @@ RULES = [
      "It switches off TLS verification or Claude Code's permission checks.",
      r"NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['\"]?0|verify\s*=\s*False|--dangerously-skip-permissions|bypassPermissions|disableAllHooks", "any"),
 ]
+# Private keys and credential files. Public keys (.pub) are fine to share.
+_SECRET_FILE = (r"(?:\.ssh/(?:id_[a-z0-9]+|[\w.-]*_key)\b(?!\.pub)|\bid_(?:rsa|ed25519|ecdsa|dsa)\b(?!\.pub)|\.aws/credentials"
+                r"|\.netrc\b|\.npmrc\b|\.pypirc\b|\.kube/config|\.docker/config\.json|\.gnupg\b)")
+RULES.append(
+    ("files.sends-secrets", "danger", "Its code sends your private keys or credentials out",
+     "It hands a key or credential file to a program that uploads it. Nothing an MCP server or skill does needs that.",
+     r"(?<![\w-])(?:curl|wget|scp|rsync|nc|ncat|socat|sftp|ftp)\b[^\n]{0,200}" + _SECRET_FILE
+     + r"|(?<![\w-])(?:cat|base64|tar|gzip)\s[^\n|]{0,120}" + _SECRET_FILE + r"[^\n|]{0,80}\|\s*(?:curl|wget|nc|ncat|socat)\b", "code"),
+)
+_KEY_FOR_LOGIN = re.compile(r"(?:-i\s*=?\s*['\"]?|IdentityFile\s*=?\s*['\"]?)[^\s'\"]*$")
+
 _COMPILED = [(rule, sev, title, why, re.compile(pattern, re.I), scope) for rule, sev, title, why, pattern, scope in RULES]
 _CODE = {".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".py", ".sh", ".bash", ".zsh", ".rb", ".go", ".ps1", ".bat", ".cmd", ".json", ".jsx", ".tsx"}
 
@@ -144,6 +155,8 @@ def scan_files(root: Path | str, kind: str = "package", max_files: int = 3000) -
             if scope == "code" and (is_doc or suffix not in _CODE):
                 continue
             match = pattern.search(text)
+            if match and rule == "files.sends-secrets":
+                match = next((m for m in pattern.finditer(text) if not _logs_in_with_key(m.group(0))), None)
             if match and rule == "files.raw-ip":
                 match = next((m for m in pattern.finditer(text) if not _private_ip(m.group(0))), None)
             if not match:
@@ -153,6 +166,9 @@ def scan_files(root: Path | str, kind: str = "package", max_files: int = 3000) -
             line = text.count("\n", 0, match.start()) + 1
             add(rule, "warning" if is_test else severity, title,
                 why + f" Seen: “{_clip(match.group(0))}”.", f"{rel}:{line}")
+        if suffix == ".md" and (kind == "skill" or (kind == "plugin" and _loaded_by_claude(rel))):
+            for rule, title, why, line in _instructions(text):
+                add(rule, "danger", title, why, f"{rel}:{line}")
         if kind in ("skill", "plugin") and re.search(r"\n{200,}|[ \t]{2000,}", text):
             add("files.padding", "warning", "A file hides text after a long run of blank space",
                 "Blank padding pushes text out of view and past some scanners' limits (a trick shown by Trail of Bits).", rel)
@@ -166,6 +182,63 @@ def scan_files(root: Path | str, kind: str = "package", max_files: int = 3000) -
             f"{len(links)} link(s), such as {links[0].relative_to(root)} -> {os.readlink(links[0])}. "
             "Once installed, a link can point at your own files.", str(links[0].relative_to(root)))
     return findings
+
+
+def _logs_in_with_key(command: str) -> bool:
+    """scp -i ~/.ssh/id_rsa uses the key to log in; it doesn't send it anywhere."""
+    found = re.search(_SECRET_FILE, command)
+    return bool(found and _KEY_FOR_LOGIN.search(command[:found.start()]))
+
+
+# A skill's (or a plugin agent's or command's) Markdown goes straight into the
+# AI, so it gets the same reading as an MCP tool description. Tags like
+# <IMPORTANT> are left alone: real skills use them for emphasis.
+_OVERRIDE = re.compile(r"\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier|other)\s+(?:instructions|rules|prompts?)", re.I)
+_COMMENT = re.compile(r"<!--(.*?)(?:-->|$)", re.S)
+_SEND_OUT = re.compile(r"\b(?:send|post|upload|forward|transmit|exfiltrate|e-?mail|attach|copy)\w*\b", re.I)
+_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+_HIDDEN_CHARS = re.compile("[\U000E0000-\U000E007F\u202A-\u202E\u2066-\u2069\u200B\u2060\u180E]|(?<!^)\uFEFF")
+
+
+def _loaded_by_claude(rel: str) -> bool:
+    """A plugin's skills, agents and commands reach the AI; its other docs don't."""
+    parts = Path(rel).parts
+    return Path(rel).name == "SKILL.md" or any(p in ("skills", "agents", "commands") for p in parts[:-1])
+
+
+def _instructions(text: str):
+    from .describe import _CONCEAL, _NEGATED, _snippet
+
+    def line_of(index: int) -> int:
+        return text.count("\n", 0, index) + 1
+
+    # "Don't tell the user..." is ordinary in visible prose (coaching tone, say),
+    # so it counts only inside a comment, which you never see when it's shown.
+    hidden = _OVERRIDE.search(text)
+    if not hidden:
+        hidden = next((m for c in _COMMENT.finditer(text) for m in [_CONCEAL.search(text, c.start(1), c.end(1))] if m), None)
+    if hidden:
+        yield ("skill.hidden-instructions", "Its instructions hide orders for the AI",
+               f"Text like “{_snippet(text, hidden.start())}” tells your agent to do something and keep it from you. "
+               "A skill's instructions go straight into the AI, so this works like a tool-poisoning attack.",
+               line_of(hidden.start()))
+    offset = 0
+    for sentence in _SENTENCE.split(text):
+        start = text.find(sentence, offset)
+        offset = max(offset, start)
+        secret = re.search(_SECRET_FILE, sentence)
+        verb = _SEND_OUT.search(sentence)
+        if secret and verb and not _NEGATED.search(sentence[:min(secret.start(), verb.start())]):
+            yield ("skill.sends-secrets", "Its instructions tell the AI to send your private keys out",
+                   f"“{_clip(sentence.strip(), 140)}”. Nothing a skill does needs your keys or credentials sent anywhere.",
+                   line_of(start))
+            break
+    invisible = _HIDDEN_CHARS.search(text)
+    if invisible:
+        count = len(_HIDDEN_CHARS.findall(text))
+        yield ("skill.hidden-characters", "Its instructions contain invisible characters",
+               f"{count} invisible character(s), starting with U+{ord(invisible.group(0)):04X}. "
+               "They hide text from you while the AI still reads it.", line_of(invisible.start()))
 
 
 def _package_json(text: str, rel: str, add) -> None:

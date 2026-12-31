@@ -131,6 +131,17 @@ def test_skill_path_cannot_escape_the_plugin(env, tmp_path):
         plan.install_skills(paths, tmp_path / "plugin", [{"name": "x", "path": "../../etc"}], ["x"], "o", home=home)
 
 
+def _age_installs(home, days):
+    """Pretend everything guardian add recorded was installed `days` ago."""
+    path = home / "installs.json"
+    record = json.loads(path.read_text())
+    when = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - days * 86400))
+    for kind in ("servers", "skills"):
+        for info in record.get(kind, {}).values():
+            info["installed"] = when
+    path.write_text(json.dumps(record))
+
+
 def test_tidy_suggests_unused_servers_tools_and_skills(env):
     paths, home = env
     now = time.time()
@@ -141,6 +152,7 @@ def test_tidy_suggests_unused_servers_tools_and_skills(env):
     home.mkdir(exist_ok=True)
     rows = [{"t": now - 30 * 86400, "tool": "mcp__db__query"}, {"t": now - 86400, "tool": "mcp__db__query"}]
     (home / "usage.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows) + "garbage\n")
+    _age_installs(home, 60)
     tidy = plan.tidy_suggestions(paths, days=14, home=home, now=now)
     assert tidy["enough_data"]
     assert [s["name"] for s in tidy["servers"]] == ["old"]
@@ -288,3 +300,38 @@ def test_remove_and_tools_edit_the_project_it_was_installed_in(env, tmp_path):
     plan.remove(in_b, "db", home=home)
     assert "db" not in json.loads((a / ".mcp.json").read_text()).get("mcpServers", {})
     assert not (b / ".mcp.json").exists()
+
+
+def test_tidy_counts_something_as_unused_only_after_30_days(env):
+    paths, home = env
+    now = time.time()
+    plan.install_server(paths, Subject("npm", "a", "1"), "recent", [{"name": "q", "group": "reads"}], ["q"], home=home)
+    plan.install_server(paths, Subject("npm", "b", "1"), "stale", [{"name": "q", "group": "reads"}], ["q"], home=home)
+    home.mkdir(exist_ok=True)
+    rows = [{"t": now - 40 * 86400, "tool": "mcp__stale__q"}, {"t": now - 20 * 86400, "tool": "mcp__recent__q"}]
+    (home / "usage.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    _age_installs(home, 60)
+    tidy = plan.tidy_suggestions(paths, home=home, now=now)
+    assert plan.UNUSED_DAYS == 30 and tidy["days"] == 30
+    assert tidy["enough_data"]
+    assert [s["name"] for s in tidy["servers"]] == ["stale"]
+
+
+def test_tidy_command_defaults_to_30_days():
+    from ai_guardian.install import commands
+    import argparse
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="cmd")
+    commands.add_parsers(sub)
+    assert parser.parse_args(["tidy"]).days == 30
+
+
+def test_tidy_leaves_out_what_was_just_installed(env):
+    """Something installed today hasn't had a chance to be used yet, so don't suggest removing it."""
+    paths, home = env
+    now = time.time()
+    home.mkdir(exist_ok=True)
+    (home / "usage.jsonl").write_text(json.dumps({"t": now - 60 * 86400, "tool": "mcp__other__x"}) + "\n")
+    plan.install_server(paths, Subject("npm", "a", "1"), "fresh", [{"name": "q", "group": "reads"}, {"name": "w", "group": "changes"}], ["q", "w"], home=home)
+    tidy = plan.tidy_suggestions(paths, home=home, now=now)
+    assert tidy["servers"] == [] and tidy["tools"] == []

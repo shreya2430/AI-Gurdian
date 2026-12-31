@@ -219,7 +219,18 @@ def read_usage(home: Path) -> dict:
     return guard_read_usage(home)
 
 
-def tidy_suggestions(paths: claude.Paths, days: int = 14, home: Path | None = None, now: float | None = None) -> dict:
+UNUSED_DAYS = 30  # how long something goes unused before AI Guardian suggests removing it
+
+
+def _installed_at(info: dict | None) -> float | None:
+    """When guardian add installed it (local time), or None if unknown."""
+    try:
+        return time.mktime(time.strptime(str((info or {})["installed"]), "%Y-%m-%dT%H:%M:%S"))
+    except (KeyError, ValueError, OverflowError):
+        return None
+
+
+def tidy_suggestions(paths: claude.Paths, days: int = UNUSED_DAYS, home: Path | None = None, now: float | None = None) -> dict:
     """Servers, tools and skills not used in `days` days, as far as AI Guardian has seen."""
     home = home or guardian_home()
     now = now or time.time()
@@ -238,6 +249,9 @@ def tidy_suggestions(paths: claude.Paths, days: int = 14, home: Path | None = No
     for server in have.servers:
         prefix = claude.tool_prefix(server["name"]) + "__"
         last = max((t for name, t in used_tools.items() if name.startswith(prefix)), default=None)
+        installed = _installed_at(record["servers"].get(server["name"]))
+        if installed is not None and installed >= cutoff:
+            continue  # too new to judge
         if last is None or last < cutoff:
             result["servers"].append({"name": server["name"], "scope": server["scope"], "last_used": last})
         else:
@@ -250,6 +264,9 @@ def tidy_suggestions(paths: claude.Paths, days: int = 14, home: Path | None = No
                         result["tools"].append({"server": server["name"], "tool": tool, "last_used": used_tools.get(rule)})
     for skill in have.skills:
         last = used_skills.get(skill["name"])
+        installed = _installed_at(record["skills"].get(skill["name"]))
+        if installed is not None and installed >= cutoff:
+            continue
         if last is None or last < cutoff:
             result["skills"].append({"name": skill["name"], "path": skill["path"], "last_used": last})
     return result

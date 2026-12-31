@@ -44,7 +44,7 @@ def add_parsers(sub: Any) -> None:
     p.add_argument("--yes", action="store_true")
 
     p = sub.add_parser("tidy", help="Suggest removing MCP servers, tools and skills you haven't used")
-    p.add_argument("--days", type=int, default=14, help="unused for this many days (default 14)")
+    p.add_argument("--days", type=int, default=plan.UNUSED_DAYS, help=f"unused for this many days (default {plan.UNUSED_DAYS})")
     p.add_argument("--yes", action="store_true", help="remove everything suggested without asking each time")
 
 
@@ -266,7 +266,7 @@ def _tidy(args: argparse.Namespace, paths: claude.Paths) -> int:
     tidy = plan.tidy_suggestions(paths, days=args.days)
     if tidy["tracking_since"] is None:
         print("AI Guardian hasn't seen any tool use yet. It notes which MCP tools and skills Claude uses "
-              "(names only); check back after a couple of weeks of work.")
+              "(names only); check back after a month of work.")
         return 0
     days_seen = int((time.time() - tidy["tracking_since"]) / 86400)
     print(f"AI Guardian has been watching which tools Claude uses for {days_seen} day(s).")
