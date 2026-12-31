@@ -1,6 +1,10 @@
 # Changes
 
-## Unreleased
+## 0.2.0 (31 December 2026)
+
+The first public release. It covers checking and installing MCP servers, skills and plugins, guarding shell, git, cloud and database actions, undo, and the local page. Published on PyPI as `ai-guardian-local`.
+
+### Checking, installing and the page
 
 - Add `guardian vet`: checks an MCP server, skill or plugin before install, using registry facts, known malware and vulnerabilities (OSV), look-alike names, a file scan, a tool-description lint and a trial run in a locked Docker sandbox with decoy secrets.
 - Add `guardian add`, `tools`, `remove` and `tidy`: install with only the tools or skills you choose (the rest are switched off with deny rules), and remove what you don't use.
@@ -18,11 +22,11 @@
 - Ask before destructive non-database shell actions, including risky file removals, destructive Git operations, infrastructure teardown and cloud resource deletion. Scratch paths can be marked quiet with `path:` development patterns.
 - README: how much was tested, one real run side by side, and links to the raw data for every number. The 31 Dec hook and live-server results are now saved in `reports/data/`, and `research/cisco-eval/scripts/aiguardian_check.py` reruns the attack set.
 
-## 0.2.0: the Postgres guard (not yet released)
+### The Postgres guard
 
 AI Guardian becomes a Claude Code plugin that stops coding agents from wrecking a Postgres database, including Supabase and Neon. Built on the `feat/postgres-guard-v1` branch, 27 December 2026.
 
-### Added
+#### Added
 
 - **The guard.** A PreToolUse hook reads every database MCP tool call and recognised shell command before it runs.
   - Reads run without a prompt.
@@ -43,7 +47,7 @@ AI Guardian becomes a Claude Code plugin that stops coding agents from wrecking 
 - **A real-world test** with Claude Code, three real Postgres MCP servers, `psql` and Prisma: see `reports/2026-12-27-real-world-test.md`.
 - **Docs:** [how it decides](docs/how-it-decides.md), the v1 design, decision records 0001–0010, and the security page.
 
-### Fixed after the final review
+#### Fixed after the final review
 
 A whole-branch review before release found ways around the guard. All of them are fixed, each with a test that failed first (`tests/test_guard_review.py`):
 
@@ -63,7 +67,7 @@ A whole-branch review before release found ways around the guard. All of them ar
 
 The 401 recorded calls from the real-world test, and the 38 cloud replay cases, get the same decisions with these fixes.
 
-### Changed
+#### Changed
 
 - The README now covers the plugin. The v0.1 review and proxy tools moved to [their own page](docs/v0.1-tools.md); they still work.
 
