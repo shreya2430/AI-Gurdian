@@ -183,3 +183,10 @@ def test_gaps_from_the_cisco_comparison(description, schema, rule):
 )
 def test_cisco_comparison_fixes_stay_quiet_on_ordinary_tools(description):
     assert rules([tool("t", description)]) == set()
+
+
+def test_a_tool_that_says_both_read_only_and_destructive_counts_as_destructive():
+    from ai_guardian.vet.describe import group_tool
+    tool = {"name": "sync", "description": "Syncs data.",
+            "annotations": {"readOnlyHint": True, "destructiveHint": True}}
+    assert group_tool(tool) == "destructive"

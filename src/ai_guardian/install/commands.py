@@ -63,12 +63,17 @@ def _ask(question: str, default: bool = False, yes: bool = False) -> bool:
     return default if not answer else answer in ("y", "yes")
 
 
-def _pick(items: list[dict], suggested: str) -> list[str] | None:
-    """Ask which tools or skills to keep. Returns names, or None to cancel."""
+def _pick(items: list[dict], suggested: str, current: list[str] | None = None) -> list[str] | None:
+    """Ask which tools or skills to keep. Returns names, or None to cancel.
+
+    With current, Enter keeps what is on now instead of the suggestion."""
     if not sys.stdin.isatty():
         return [i["name"] for i in items] if suggested == "all" else plan.choose(items, suggested)[0]
     print("\nWhich should it have? Type one of:")
-    print("  Enter          " + plan.PRESET_LABELS.get(suggested, suggested) + " (suggested)")
+    if current is not None:
+        print(f"  Enter          keep it as it is ({len(current)} of {len(items)} on)")
+    else:
+        print("  Enter          " + plan.PRESET_LABELS.get(suggested, suggested) + " (suggested)")
     for key, label in plan.PRESET_LABELS.items():
         print(f"  {key:<14} {label}")
     print("  numbers        e.g. 1,3-5")
@@ -76,6 +81,8 @@ def _pick(items: list[dict], suggested: str) -> list[str] | None:
     answer = input("> ").strip()
     if answer.lower() in ("q", "quit", "cancel"):
         return None
+    if not answer and current is not None:
+        return list(current)
     if not answer:
         return plan.choose(items, suggested)[0] if items and "group" in items[0] else [i["name"] for i in items]
     if answer in plan.PRESETS:
@@ -129,6 +136,12 @@ def _add(args: argparse.Namespace, paths: claude.Paths) -> int:
         print(f"\nAI Guardian can't install a {report.kind} server automatically.", file=sys.stderr)
         return 2
     tools = report.tools
+    if not tools and (args.only or (args.preset and args.preset != "all")):
+        print("\nAI Guardian couldn't list this server's tools (the locked-box run was skipped or the server "
+              "didn't start), so it can't switch any tools off. Not installed.\n"
+              "Run the check with Docker so the tools can be listed, or install with --preset all "
+              "if you accept every tool.", file=sys.stderr)
+        return 2
     suggested = "no-delete" if any(t.get("group") in ("destructive", "runs-commands") for t in tools) else "all"
     if args.only:
         keep = plan.choose(tools, only=args.only.split(","))[0]
@@ -252,9 +265,16 @@ def _tools(args: argparse.Namespace, paths: claude.Paths) -> int:
         return 2
     else:
         _list(items)
-        keep = _pick(items, "all")
+        current = [i["name"] for i in items if i["description"] == "on"]
+        if not sys.stdin.isatty():
+            print(f"\nTo change them: guardian tools {args.server} --only tool1,tool2")
+            return 0
+        keep = _pick(items, "all", current=current)
         if keep is None:
             return 1
+        if sorted(keep) == sorted(current):
+            print("No change.")
+            return 0
     applied = plan.change_tools(paths, args.server, keep)
     for step in applied.steps:
         print("  ✓ " + step)

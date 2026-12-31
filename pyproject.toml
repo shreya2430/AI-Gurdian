@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-guardian-local"
-version = "0.2.0"
+version = "0.2.1"
 description = "A safety layer for Claude Code: checks MCP servers, skills and plugins before you install them, asks before destructive actions, and keeps a copy so you can undo"
 readme = "README.md"
 keywords = ["claude-code", "mcp", "security", "ai-agents", "supply-chain", "postgres"]

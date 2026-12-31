@@ -40,6 +40,8 @@ from ai_guardian.guard.shell import inspect_command
         "az webapp delete -g g -n n", "vercel rm app", "fly destroy app", "heroku apps:destroy --app x",
         "supabase projects delete ref", "neonctl branches delete branch", "firebase database:remove /",
         "railway down --service api", "shred -u private.key", "truncate --size=0 output.log",
+        # Global options before the subcommand.
+        "git -C repo reset --hard", "git -C . clean -fdx", "git -c a.b=1 push --force origin main", "git --no-pager -C sub branch -D old", "kubectl -n production delete deployment api", "kubectl --context prod delete ns x", "helm -n prod uninstall api", "docker -H tcp://x volume rm data", "docker --context prod system prune -af",
     ],
 )
 def test_destructive_actions_are_classified(command):

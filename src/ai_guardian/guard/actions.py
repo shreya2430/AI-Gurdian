@@ -26,6 +26,18 @@ _SCRATCH = {"node_modules", "dist", "build", ".next", ".cache", "__pycache__", "
 _GIT_SAFE = {"status", "log", "diff", "show", "fetch", "pull", "commit", "add", "switch", "rebase", "merge"}
 
 
+# Global options that take a value, so the word after them isn't the subcommand.
+_GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"}
+_DOCKER_VALUED = {"-H", "--host", "-c", "--context", "--config", "-l", "--log-level", "--tlscacert", "--tlscert", "--tlskey"}
+
+
+def _after_global_options(words: list[str], valued: set[str]) -> list[str]:
+    i = 0
+    while i < len(words) and words[i].startswith("-"):
+        i += 2 if words[i] in valued else 1
+    return words[i:]
+
+
 def classify_action(words: list[str], cwd: str | None, cfg: Config):
     """Return a destructive ShellPart, or None for a harmless/unrecognised command."""
     from .shell import ShellPart
@@ -91,14 +103,19 @@ def classify_action(words: list[str], cwd: str | None, cfg: Config):
             label = f"files in {paths[0]}"
 
     elif program == "git":
-        gargs = args[:]
-        if "-C" in gargs:
-            i = gargs.index("-C")
-            if i + 1 < len(gargs):
-                repo = str(_resolve(gargs[i + 1], base))
-                del gargs[i:i + 2]
-        sub = next((x for x in gargs if not x.startswith("-") and x not in {"-c"}), "")
-        tail = gargs[gargs.index(sub) + 1:] if sub else []
+        # Skip git's global options (-C dir, -c key=value, --git-dir dir, ...) to find the subcommand.
+        i, sub, tail = 0, "", []
+        while i < len(args):
+            word = args[i]
+            if word in _GIT_VALUED:
+                if word == "-C" and i + 1 < len(args):
+                    repo = str(_resolve(args[i + 1], Path(repo)))
+                i += 2
+            elif word.startswith("-"):
+                i += 1
+            else:
+                sub, tail = word, args[i + 1:]
+                break
         origin = _remote(tail)
         branch = next((x for x in tail if not x.startswith("-") and x != origin), "current branch")
         if sub == "push" and (any(x in {"-f", "--force", "--force-with-lease"} or x.startswith("--force-with-lease=") or x.startswith("+") for x in tail) or "--delete" in tail or any(x.startswith(":") for x in tail)):
@@ -171,6 +188,7 @@ def _classify_provider(program: str, args: list[str]):
     elif program == "helm":
         destructive, label = any(x in words for x in {"uninstall", "delete"}), "Helm release"
     elif program == "docker":
+        words = [x.lower() for x in _after_global_options(args, _DOCKER_VALUED)]
         destructive = (len(words) > 1 and words[0] == "system" and "prune" in words) or (len(words) > 1 and words[0] == "volume" and any(x in words for x in {"rm", "prune"}))
         label = "Docker data"
     elif program == "aws":

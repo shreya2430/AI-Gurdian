@@ -1,5 +1,21 @@
 # Changes
 
+## 0.2.1 (31 December 2026)
+
+Fixes from an outside release audit of 0.2.0. Each fix has tests that failed before it.
+
+- **Destructive commands with options before the subcommand now ask.** Examples:
+  - `git -C repo reset --hard`, `git -C . clean -fdx` and `git -c key=value push --force`;
+  - `kubectl -n production delete …` and `kubectl --context prod delete …`;
+  - `helm -n prod uninstall …`;
+  - `docker -H host volume rm …`.
+
+  Before, the quick filter in `hooks/guard` let these through without asking, even in strict mode. The Python checker also missed `git -c` and docker's global options.
+- **`guardian tools <server>` only lists now.** Before, it switched every tool back on and removed the deny rules whenever nobody typed at the prompt (for example, when Claude ran it). Pressing Enter did the same. Now Enter keeps the current choice, and to change tools you use `--only` or type a choice.
+- **`guardian add --preset read-only` (or `no-delete`, or `--only`) refuses to install when the tool list is unknown.** That happens, for example, with `--no-sandbox`. Before, the server was installed with every tool on.
+- **Conflicting tool hints:** a tool marked both read-only and destructive now counts as destructive.
+- **Runtime scripts:** the plugin's runtime is built in a temporary folder and then renamed. Its scripts (`bin/guardian`, `bin/activate`) kept pointing at the temporary folder. They now point at the final one.
+
 ## 0.2.0 (31 December 2026)
 
 The first public release. It covers checking and installing MCP servers, skills and plugins, guarding shell, git, cloud and database actions, undo, and the local page. Published on PyPI as `ai-guardian-local`.
