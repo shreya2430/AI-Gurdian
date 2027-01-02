@@ -1,5 +1,13 @@
 # Changes
 
+## 0.2.2 (1 January 2027)
+
+Fixes from a second outside audit, of 0.2.1. Each fix has tests that failed before it.
+
+- **Quoted arguments no longer hide a destructive command.** Examples: `git -C "/path/My Project" reset --hard` and `kubectl -n "production" delete deployment api`. The quick filter in `hooks/guard` reads the raw JSON, where a quote arrives as `\"`, and it stopped matching at that quote, so the command went through without asking, even in strict mode. It now steps over escaped characters.
+- **No backup of the wrong repository.** When a Git command points at another repository (`--git-dir`, `--work-tree`, `GIT_DIR=` or `GIT_WORK_TREE=`), AI Guardian still asks, but skips the backup and says why. Before, it backed up the folder Claude was in and reported "Backup saved".
+- **Runtime paths with an apostrophe.** uv writes such paths shell-escaped in the runtime's scripts, so the 0.2.1 fix missed them and `runtime/bin/guardian` failed. Both spellings are now fixed.
+
 ## 0.2.1 (31 December 2026)
 
 Fixes from an outside release audit of 0.2.0. Each fix has tests that failed before it.
