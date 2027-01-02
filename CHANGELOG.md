@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **`/ai-guardian:ui`** opens the page from inside Claude Code, so plugin users don't need `guardian` on their PATH.
+
 ## 0.2.2 (1 January 2027)
 
 Fixes from a second outside audit, of 0.2.1. Each fix has tests that failed before it.
