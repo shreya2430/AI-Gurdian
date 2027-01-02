@@ -20,7 +20,11 @@ class ActionInfo:
     git_op: str | None = None
     git_args: tuple[str, ...] = ()
     undoable: bool = True
+    no_backup: str | None = None  # why a backup can't be trusted here, if it can't
 
+
+OTHER_REPO = "the command points Git at another Git repository (--git-dir, --work-tree or GIT_DIR), so AI Guardian can't tell which one to back up"
+_GIT_REDIRECTS = ("--git-dir", "--work-tree")
 
 _SCRATCH = {"node_modules", "dist", "build", ".next", ".cache", "__pycache__", ".pytest_cache", "target", "coverage", ".turbo"}
 _GIT_SAFE = {"status", "log", "diff", "show", "fetch", "pull", "commit", "add", "switch", "rebase", "merge"}
@@ -60,6 +64,7 @@ def classify_action(words: list[str], cwd: str | None, cfg: Config):
     git_args: tuple[str, ...] = tuple(argv)
     effects: list[str] = []
     undoable = True
+    no_backup = None
     label = ""
 
     if program == "rm":
@@ -107,6 +112,8 @@ def classify_action(words: list[str], cwd: str | None, cfg: Config):
         i, sub, tail = 0, "", []
         while i < len(args):
             word = args[i]
+            if word.split("=", 1)[0] in _GIT_REDIRECTS:
+                no_backup = OTHER_REPO
             if word in _GIT_VALUED:
                 if word == "-C" and i + 1 < len(args):
                     repo = str(_resolve(args[i + 1], Path(repo)))
@@ -169,7 +176,7 @@ def classify_action(words: list[str], cwd: str | None, cfg: Config):
         label = f"resources on {program}"
     target_kind = "path" if kind == "files" else kind
     target = Target(target_kind, str(paths[0]) if paths else repo, label)
-    return ShellPart("destructive", target, tuple(effects), action=ActionInfo(kind, paths, repo, git_op, git_args, undoable))
+    return ShellPart("destructive", target, tuple(effects), action=ActionInfo(kind, paths, repo, git_op, git_args, undoable, no_backup))
 
 
 def _classify_provider(program: str, args: list[str]):

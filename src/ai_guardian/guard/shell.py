@@ -29,7 +29,7 @@ from typing import Literal, Mapping
 from urllib.parse import parse_qs, urlsplit
 
 from .config import Config, guardian_home
-from .actions import ActionInfo, classify_action
+from .actions import OTHER_REPO, ActionInfo, classify_action
 from .sql import SqlResult, classify_sql
 from .targets import UNKNOWN_TARGET, Target, host_target, supabase_target
 
@@ -502,6 +502,9 @@ def _classify_segment(segment: _Segment, ctx: _Context) -> tuple[list[ShellPart]
         result = ShellPart("unseen", UNKNOWN_TARGET, (f"runs a database command through {program}",))
     else:
         result = classify_action(words, ctx.cwd, ctx.cfg)
+        if (result is not None and result.action is not None and result.action.kind == "git"
+                and any(key in where.assigns for key in ("GIT_DIR", "GIT_WORK_TREE"))):
+            result = replace(result, action=replace(result.action, no_backup=OTHER_REPO))
         if result is not None and any(_mentions(word, ctx.markers) for word in args):
             result = ShellPart("self", UNKNOWN_TARGET, ("changes files in AI Guardian's folder",))
 

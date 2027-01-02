@@ -452,3 +452,37 @@ def test_prune_clears_leftovers_and_keeps_the_newest(tmp_path):
     left = {p.name for p in (home / "backups").iterdir()}
     assert newest["id"] in left and first["id"] not in left
     assert ".discard-abc" not in left and orphan.name not in left
+
+
+@pytest.mark.parametrize("prefix, flags", [
+    ("", "--git-dir {b}/.git --work-tree {b}"),
+    ("", "--git-dir={b}/.git --work-tree={b}"),
+    ("GIT_DIR={b}/.git GIT_WORK_TREE={b} ", ""),
+])
+def test_git_backup_is_skipped_when_the_command_points_at_another_repository(tmp_path, monkeypatch, prefix, flags):
+    import subprocess
+    from ai_guardian.guard.hook import handle
+    from ai_guardian.undo.store import list_backups
+    monkeypatch.setenv("TMPDIR", "/definitely-not-this-temp")
+    monkeypatch.setattr("ai_guardian.guard.actions._quiet_path", lambda *a: False)
+    repos = {}
+    for name in ("a", "b"):
+        repo = tmp_path / name
+        repo.mkdir()
+        subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+        subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.com"], check=True)
+        (repo / "file").write_text("saved")
+        subprocess.run(["git", "-C", str(repo), "add", "file"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-m", "initial"], check=True, capture_output=True)
+        (repo / "file").write_text(f"unsaved edit in {name}")
+        repos[name] = repo
+    b = repos["b"]
+    command = f"{prefix}git {flags.format(b=b)} reset --hard".replace("  ", " ")
+    home = tmp_path / "home"
+    result = handle({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repos["a"])},
+                    load_config(home), home)
+    assert result.action == "ask", result.reason
+    assert "guardian undo" not in result.reason
+    assert "No backup" in result.reason and "another Git repository" in result.reason
+    assert list_backups(home) == []

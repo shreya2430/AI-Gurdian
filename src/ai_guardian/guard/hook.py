@@ -110,6 +110,8 @@ def _handle(payload: Mapping[str, object], cfg: Config, home: Path) -> tuple[Dec
                 info = part.action
                 backup = None
                 paths = list(info.paths)
+                if info.no_backup:
+                    raise _NoBackup(info.no_backup)
                 if info.kind == "git":
                     risky = risky_config(info.repo or str(cwd or os.getcwd()))
                     if risky:

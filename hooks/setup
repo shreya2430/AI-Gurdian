@@ -166,17 +166,24 @@ main() {
 }
 
 # The runtime was built in $new and renamed, but its scripts (bin/guardian,
-# bin/activate, ...) still name $new. Point them at the final folder.
+# bin/activate, ...) still name $new. Point them at the final folder. uv
+# writes a path with an apostrophe shell-escaped ('"'"'), so replace both
+# the plain and the escaped spelling.
 fix_script_paths() {
+    q="'"
+    esc_new=$(printf '%s' "$new" | sed "s/$q/$q\"$q\"$q/g")
+    esc_runtime=$(printf '%s' "$runtime" | sed "s/$q/$q\"$q\"$q/g")
     for f in "$runtime"/bin/*; do
         [ -f "$f" ] && [ ! -L "$f" ] || continue
-        grep -qF -e "$new" "$f" 2>/dev/null || continue
+        grep -qF -e "$new" -e "$esc_new" "$f" 2>/dev/null || continue
         tmp=$f.fix.$$
-        awk -v from="$new" -v to="$runtime" '{
+        awk -v from="$new" -v to="$runtime" -v efrom="$esc_new" -v eto="$esc_runtime" '
+        function swap(s, a, b,   out, i) {
             out = ""
-            while ((i = index($0, from)) > 0) { out = out substr($0, 1, i - 1) to; $0 = substr($0, i + length(from)) }
-            print out $0
-        }' "$f" >"$tmp" && cat "$tmp" >"$f"
+            while ((i = index(s, a)) > 0) { out = out substr(s, 1, i - 1) b; s = substr(s, i + length(a)) }
+            return out s
+        }
+        { line = $0; if (efrom != from) line = swap(line, efrom, eto); print swap(line, from, to) }' "$f" >"$tmp" && cat "$tmp" >"$f"
         rm -f "$tmp"
     done
 }
