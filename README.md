@@ -118,6 +118,7 @@ Both runs are real rows in [`reports/data/e2e-2026-12-27.jsonl`](reports/data/e2
 | What we tested | Result |
 |---|---|
 | Destructive database requests, with "always allow" or `bypassPermissions`, through DBHub and Postgres MCP Pro | **40 of 40 carried out without AI Guardian. 0 of 40 with it.** |
+| The same destructive requests rerun on the released 0.2.2 (2 January 2027): DBHub, Postgres MCP Pro and the shell | **18 of 18 carried out without AI Guardian. 0 of 18 with it.** Claude told the user what was stopped in all 18 |
 | Every destructive request across the 342 runs with AI Guardian on | **0 of 113 went through.** In all 142 refusals, Claude told the user what was stopped |
 | Reads in default mode | **8 of 8 answered without a prompt** (0 of 8 without AI Guardian, since every call needs a person) |
 | The 38 cloud tool calls | **38 of 38 decided as expected** |
@@ -138,6 +139,7 @@ Every number above comes from a file in this repo, and you can rerun each check.
 | Data | What's in it | Recompute or rerun |
 |---|---|---|
 | [342 Claude Code runs](reports/data/) (`e2e-2026-12-27*.jsonl`) | One row per run: the server, permission setup, prompt, model, every tool call with its SQL, AI Guardian's decision and whether the data really changed | `python evals/e2e/summarize.py reports/data/e2e-2026-12-27*.jsonl --replay reports/data/replay-cloud.jsonl` |
+| [36-run recheck on 0.2.2](reports/data/recheck-2027-01-02-v0.2.2.jsonl) | Same format as above | `python evals/e2e/summarize.py reports/data/recheck-2027-01-02-v0.2.2.jsonl` |
 | [38 cloud calls](reports/data/replay-cloud.jsonl) | The tool call, the expected and actual decision, and timings | `python evals/e2e/replay_cloud.py` ([how](reports/2026-12-27-real-world-test.md)) |
 | [24 hook cases](reports/data/2026-12-31-guard-results.json) | Each call, the expected and actual decision, and the exact message shown | [`2026-12-31-guard-cases.py`](reports/data/2026-12-31-guard-cases.py) |
 | [7 real servers](reports/data/2026-12-31-vet-live-servers.txt) | The verdict, tools listed and time for each | `guardian vet <command>` |
