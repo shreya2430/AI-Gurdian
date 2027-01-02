@@ -196,7 +196,7 @@ Only want the `guardian` command, without the Claude Code plugin? Install it fro
 
 Start a new Claude Code session. The first time, AI Guardian sets up its own Python environment in the background, which takes 10–30 seconds. Run `/ai-guardian:check` to see that it's working.
 
-Then open the page:
+Then open the page. In Claude Code, type `/ai-guardian:ui`; in a terminal:
 
     guardian ui
 
@@ -234,7 +234,7 @@ When nobody can answer, for example in `claude -p`, Claude Code refuses the call
 
 | In Claude Code | In a terminal | What it does |
 |---|---|---|
-| | `guardian ui` | Opens the page for everything below |
+| `/ai-guardian:ui` | `guardian ui` | Opens the page for everything below |
 | | `guardian vet <thing>` | Checks an MCP server, skill or plugin before you install it |
 | | `guardian add <thing>` | Checks it, then installs only the tools or skills you choose |
 | | `guardian tools <server> [--only a,b]` | Shows or changes which of a server's tools are on |

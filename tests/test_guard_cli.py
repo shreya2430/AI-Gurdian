@@ -241,7 +241,7 @@ def test_explain_bad_target(home, capsys):
     assert code == 2 and "host:" in err
 
 
-@pytest.mark.parametrize("name", ["check", "explain", "dev", "strict", "log"])
+@pytest.mark.parametrize("name", ["check", "explain", "dev", "strict", "log", "ui"])
 def test_slash_commands(name):
     text = (ROOT / "commands" / f"{name}.md").read_text()
     assert text.startswith("---\n")
@@ -486,3 +486,9 @@ def test_git_backup_is_skipped_when_the_command_points_at_another_repository(tmp
     assert "guardian undo" not in result.reason
     assert "No backup" in result.reason and "another Git repository" in result.reason
     assert list_backups(home) == []
+
+
+def test_ui_command_runs_the_page_in_the_background():
+    """The page server runs until stopped, so a foreground run would hang the session."""
+    text = (ROOT / "commands" / "ui.md").read_text()
+    assert "background" in text and "~/.ai-guardian/bin/guardian ui" in text
